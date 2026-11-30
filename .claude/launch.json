@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "jc-wordpress",
+      "runtimeExecutable": "C:\\Users\\Chris\\Desktop\\Personal\\My Folder\\Work\\JC Properties\\_dev\\php\\php.exe",
+      "runtimeArgs": ["-S", "127.0.0.1:8088", "-t", "C:\\Users\\Chris\\Desktop\\Personal\\My Folder\\Work\\JC Properties\\_dev\\wordpress", "C:\\Users\\Chris\\Desktop\\Personal\\My Folder\\Work\\JC Properties\\_dev\\router.php"],
+      "port": 8088
+    }
+  ]
+}

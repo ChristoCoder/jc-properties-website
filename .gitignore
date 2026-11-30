@@ -1,0 +1,24 @@
+# --- Local test environment (_dev) -------------------------------------------
+# Keep the scripts, config and the old-site backup; leave out downloaded binaries,
+# the local WordPress install, its database, uploads and anything with credentials.
+/_dev/php/
+/_dev/downloads/
+/_dev/tools/
+/_dev/LOCAL-LOGIN.txt
+
+# Local WordPress: only wp-config.php and the dev-only mu-plugins are versioned.
+/_dev/wordpress/*
+!/_dev/wordpress/wp-config.php
+!/_dev/wordpress/wp-content/
+/_dev/wordpress/wp-content/*
+!/_dev/wordpress/wp-content/mu-plugins/
+
+# --- Editors / OS / tooling ----------------------------------------------------
+.claude/settings.local.json
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+*.tmp

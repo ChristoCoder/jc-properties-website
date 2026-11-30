@@ -1,0 +1,17 @@
+# Normalise line endings for text files; never touch binaries.
+* text=auto
+
+*.php  text eol=lf
+*.js   text eol=lf
+*.css  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.ps1  text eol=crlf
+
+*.jpg  binary
+*.jpeg binary
+*.png  binary
+*.gif  binary
+*.webp binary
+*.zip  binary
+*.exe  binary
