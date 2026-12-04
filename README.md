@@ -51,6 +51,8 @@ These came from the old site but needed a judgement call:
 7. On the right: tick **Type** (House, Apartment…), **Area** (Las Flores, J&W Area…) and **Amenities**. You can add new ones on the spot.
 8. Click **Publish**.
 
+**Similar listing?** Use **Duplicate** instead of starting from scratch: hover a property in **Properties → All Properties** and click **Duplicate**, or click **Duplicate this property** on its edit screen. You get a draft called "… (copy)" with the same description, details, price, photos, map pin, type, area, amenities and any Elementor design. Change what's different, then click **Publish**. Bookings, Airbnb calendar links and the Featured setting are not copied, so the copy's calendar starts empty.
+
 ### 2.2 Hide or show a property
 - Fast way: **Properties → All Properties**, then flip the **On website** switch. It saves instantly.
 - Or open the property and untick **Show on website** in the "On the website" box.

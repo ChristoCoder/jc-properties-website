@@ -12,6 +12,7 @@ class JCR_Admin {
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_action( 'admin_init', array( __CLASS__, 'register_settings' ) );
 		add_action( 'admin_post_jcr_request_action', array( __CLASS__, 'handle_request_action' ) );
+		add_action( 'admin_post_jcr_duplicate', array( __CLASS__, 'handle_duplicate' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'notices' ) );
 		add_action( 'wp_dashboard_setup', array( __CLASS__, 'dashboard_widget' ) );
 
@@ -190,10 +191,115 @@ class JCR_Admin {
 	}
 
 	public static function row_actions( $actions, $post ) {
-		if ( JCR_PT === $post->post_type && current_user_can( 'edit_others_posts' ) ) {
+		if ( JCR_PT !== $post->post_type ) {
+			return $actions;
+		}
+		if ( current_user_can( 'edit_others_posts' ) ) {
 			$actions['jcr_calendar'] = '<a href="' . esc_url( get_edit_post_link( $post->ID ) . '#jcr_availability' ) . '">' . esc_html__( 'Calendar', 'jc-rentals' ) . '</a>';
 		}
+		if ( self::can_duplicate( $post->ID ) ) {
+			$actions['jcr_duplicate'] = '<a href="' . esc_url( self::duplicate_url( $post->ID ) ) . '" title="' . esc_attr__( 'Make a draft copy of this property to edit', 'jc-rentals' ) . '">' . esc_html__( 'Duplicate', 'jc-rentals' ) . '</a>';
+		}
 		return $actions;
+	}
+
+	/* Duplicate a property ------------------------------------------------------- */
+
+	public static function can_duplicate( $post_id ) {
+		$type = get_post_type_object( JCR_PT );
+		return $type && current_user_can( 'edit_post', $post_id ) && current_user_can( $type->cap->create_posts );
+	}
+
+	public static function duplicate_url( $post_id ) {
+		return wp_nonce_url(
+			add_query_arg(
+				array(
+					'action' => 'jcr_duplicate',
+					'post'   => (int) $post_id,
+				),
+				admin_url( 'admin-post.php' )
+			),
+			'jcr_duplicate_' . (int) $post_id
+		);
+	}
+
+	/**
+	 * Creates a draft copy of a property: text, all listing details, photos, map pin, terms and
+	 * any Elementor design. Bookings, calendar-sync links, "Featured" and import markers are not copied.
+	 *
+	 * @return int|WP_Error New post ID.
+	 */
+	public static function duplicate_property( $source_id ) {
+		$src = get_post( $source_id );
+		if ( ! $src || JCR_PT !== $src->post_type ) {
+			return new WP_Error( 'jcr_missing', __( 'Property not found.', 'jc-rentals' ) );
+		}
+		$new_id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_type'      => JCR_PT,
+					'post_status'    => 'draft',
+					/* translators: %s: original property title */
+					'post_title'     => sprintf( __( '%s (copy)', 'jc-rentals' ), $src->post_title ),
+					'post_content'   => $src->post_content,
+					'post_excerpt'   => $src->post_excerpt,
+					'menu_order'     => $src->menu_order,
+					'post_author'    => get_current_user_id(),
+					'comment_status' => $src->comment_status,
+					'ping_status'    => $src->ping_status,
+				)
+			),
+			true
+		);
+		if ( is_wp_error( $new_id ) ) {
+			return $new_id;
+		}
+
+		foreach ( get_object_taxonomies( JCR_PT ) as $tax ) {
+			$terms = wp_get_object_terms( $source_id, $tax, array( 'fields' => 'ids' ) );
+			if ( $terms && ! is_wp_error( $terms ) ) {
+				wp_set_object_terms( $new_id, $terms, $tax );
+			}
+		}
+
+		$skip = array(
+			'_edit_lock', '_edit_last', '_wp_old_slug', '_wp_old_date',
+			'_jcr_legacy_key', '_jcr_legacy_done', '_jcr_ical_import', '_jcr_ical_last', '_jcr_featured',
+			'_elementor_css', '_elementor_element_cache', '_elementor_page_assets', '_elementor_screenshot',
+		);
+		foreach ( get_post_meta( $source_id ) as $key => $values ) {
+			if ( in_array( $key, $skip, true ) ) {
+				continue;
+			}
+			foreach ( $values as $value ) {
+				add_post_meta( $new_id, $key, wp_slash( maybe_unserialize( $value ) ) );
+			}
+		}
+		do_action( 'jcr_property_duplicated', $new_id, $source_id );
+		return $new_id;
+	}
+
+	public static function handle_duplicate() {
+		$id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
+		check_admin_referer( 'jcr_duplicate_' . $id );
+		if ( ! self::can_duplicate( $id ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to duplicate this property.', 'jc-rentals' ) );
+		}
+		$new_id = self::duplicate_property( $id );
+		if ( is_wp_error( $new_id ) ) {
+			wp_die( esc_html( $new_id->get_error_message() ) );
+		}
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'post'     => $new_id,
+					'action'   => 'edit',
+					'jcr_msg'  => 'duplicated',
+				),
+				admin_url( 'post.php' )
+			)
+		);
+		exit;
 	}
 
 	/* Booking calendar page ------------------------------------------------------ */
@@ -379,6 +485,7 @@ class JCR_Admin {
 				'deleted'   => __( 'Deleted.', 'jc-rentals' ),
 				'imported'  => __( 'Import finished.', 'jc-rentals' ),
 				'pages'     => __( 'Starter pages and menu created.', 'jc-rentals' ),
+				'duplicated' => __( 'Copy created as a draft. Change what is different (title, price, photos, map pin…), then click Publish. Its booking calendar starts empty.', 'jc-rentals' ),
 			);
 			$key  = sanitize_key( $_GET['jcr_msg'] );
 			if ( isset( $msgs[ $key ] ) ) {
