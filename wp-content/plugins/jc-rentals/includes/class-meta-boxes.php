@@ -153,6 +153,12 @@ class JCR_Meta_Boxes {
 				<span><strong><?php esc_html_e( 'Featured', 'jc-rentals' ); ?></strong><br><small><?php esc_html_e( 'Listed first, with a highlight.', 'jc-rentals' ); ?></small></span>
 			</label>
 			<p class="jcr-mb__status"><?php esc_html_e( 'Right now:', 'jc-rentals' ); ?> <span class="jcr-pill jcr-pill--<?php echo esc_attr( $status['code'] ); ?>"><?php echo esc_html( $status['label'] ); ?></span></p>
+			<?php if ( 'auto-draft' !== $post->post_status && JCR_Admin::can_duplicate( $id ) ) : ?>
+				<p class="jcr-mb__dup">
+					<a class="button" href="<?php echo esc_url( JCR_Admin::duplicate_url( $id ) ); ?>"><span class="dashicons dashicons-admin-page" aria-hidden="true"></span> <?php esc_html_e( 'Duplicate this property', 'jc-rentals' ); ?></a>
+					<br><small><?php esc_html_e( 'Makes a draft copy to edit, for a similar listing. Save your changes here first.', 'jc-rentals' ); ?></small>
+				</p>
+			<?php endif; ?>
 		</div>
 		<?php
 	}

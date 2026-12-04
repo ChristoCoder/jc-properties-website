@@ -864,6 +864,50 @@
 		});
 	}
 
+	/* Sticky booking box ------------------------------------------------------ */
+
+	/**
+	 * Plain position:sticky pins the booking box to the top of the screen, so when the box is
+	 * taller than the screen (calendar or contact fields open) its bottom can't be reached
+	 * until the end of the listing. Instead: while it fits, pin it to the top; when it's taller,
+	 * let it move with the page until its bottom (scrolling down) or top (scrolling up) is
+	 * visible, then pin it there.
+	 */
+	function initStickyBox(el) {
+		if (el.__jcr) { return; }
+		el.__jcr = true;
+		var base = 0;
+		var min = 0;
+		var top = null;
+		var lastY = window.scrollY;
+		var queued = false;
+
+		function measure() {
+			el.style.top = '';
+			var cs = window.getComputedStyle(el);
+			if (cs.position !== 'sticky') { top = null; return; } // Phones/tablets: box is not sticky.
+			base = parseFloat(cs.top) || 0;
+			min = Math.min(base, window.innerHeight - el.offsetHeight - 16);
+			top = top === null ? base : Math.max(min, Math.min(base, top));
+			el.style.top = top + 'px';
+		}
+		function onScroll() {
+			queued = false;
+			var y = window.scrollY;
+			var delta = y - lastY;
+			lastY = y;
+			if (top === null || min >= base) { return; } // Not sticky, or the box fits.
+			top = Math.max(min, Math.min(base, top - delta));
+			el.style.top = top + 'px';
+		}
+		window.addEventListener('scroll', function () {
+			if (!queued) { queued = true; window.requestAnimationFrame(onScroll); }
+		}, { passive: true });
+		window.addEventListener('resize', measure);
+		if (window.ResizeObserver) { new ResizeObserver(measure).observe(el); }
+		measure();
+	}
+
 	/* Misc ------------------------------------------------------------------ */
 
 	function initCollapsible(el) {
@@ -1026,6 +1070,7 @@
 		scope.querySelectorAll('[data-jcr-gallery]').forEach(initGallery);
 		scope.querySelectorAll('[data-jcr-collapsible]').forEach(initCollapsible);
 		scope.querySelectorAll('[data-jcr-contact]').forEach(initContact);
+		scope.querySelectorAll('.jcr-sticky').forEach(initStickyBox);
 		scope.querySelectorAll('.jcr-card__dots').forEach(function (d) {
 			var first = d.querySelector('i');
 			if (first && !d.querySelector('.is-on')) { first.classList.add('is-on'); }
