@@ -489,6 +489,13 @@
 		return n;
 	}
 
+	/** Shortest stay in booking units (months or years), from the minimum stay in nights. */
+	function minUnitsFor(p, mode) {
+		if (mode === 'year') { return Math.max(1, Math.round((p.min_stay || 365) / 365)); }
+		if (mode === 'month') { return Math.max(1, Math.round((p.min_stay || 30) / 30)); }
+		return 1;
+	}
+
 	function unitLabel(mode, n) {
 		if (mode === 'year') { return n + ' ' + (n === 1 ? I.year : I.years); }
 		return n + ' ' + (n === 1 ? I.month : I.months);
@@ -500,7 +507,8 @@
 		var html = '<div class="jcr-mp" role="group">';
 		for (var i = 0; i < 18; i++) {
 			var m = U.addMonthsKeepDay(first, i);
-			var free = maxUnits(o.ranges, m, 12, 1) > 0;
+			var need = o.minUnits || 1;
+			var free = maxUnits(o.ranges, m, 12, need) >= need;
 			html += '<button type="button" class="jcr-mp__m' + (m === o.selected ? ' is-selected' : '') + '" data-month="' + m + '"' + (free ? '' : ' disabled') + '>'
 				+ '<b>' + esc(U.fmtMonthShort.format(U.parse(m))) + '</b>' + (free ? '' : '<small>' + esc(I.taken) + '</small>') + '</button>';
 		}
@@ -532,7 +540,7 @@
 		var wa = waLink(p);
 		var unitMonths = mode === 'year' ? 12 : 1;
 		var cap = mode === 'year' ? 5 : 24;
-		var minUnits = mode === 'month' ? Math.max(1, Math.round((p.min_stay || 30) / 30)) : 1;
+		var minUnits = minUnitsFor(p, mode);
 		var box = document.createElement('div');
 		box.className = 'jcr-bw jcr-bw--' + mode + (opts.inline ? ' jcr-bw--inline' : '') + (inquiry ? ' jcr-bw--inquiry' : '');
 
@@ -617,6 +625,7 @@
 					refresh: function () {
 						renderMonthPicker(calEl, {
 							ranges: ranges,
+							minUnits: minUnits,
 							selected: st.start,
 							onDone: opts.inline ? null : hideCal,
 							onPick: function (m) { setStart(m, false); }
@@ -835,7 +844,7 @@
 		var cal = null;
 		var picked = null;
 		if (mode === 'year') {
-			var draw = function () { renderMonthPicker(host, { ranges: ranges, selected: picked, onPick: function (m) { picked = m; tell(m, null); } }); };
+			var draw = function () { renderMonthPicker(host, { ranges: ranges, minUnits: minUnitsFor(p, mode), selected: picked, onPick: function (m) { picked = m; tell(m, null); } }); };
 			draw();
 			document.addEventListener('jcr:dates', function (ev) {
 				var d = ev.detail || {};
@@ -845,7 +854,7 @@
 			});
 			return;
 		}
-		var minUnits = Math.max(1, Math.round((p.min_stay || 30) / 30));
+		var minUnits = minUnitsFor(p, mode);
 		cal = new window.JCRCal(host, {
 			months: window.innerWidth < 760 ? 1 : (+root.getAttribute('data-months') || 2),
 			booked: ranges,

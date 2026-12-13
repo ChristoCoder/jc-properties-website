@@ -178,7 +178,19 @@ function jcr_property( $post ) {
 
 	$terms = function ( $tax ) use ( $id ) {
 		$t = get_the_terms( $id, $tax );
-		return ( $t && ! is_wp_error( $t ) ) ? $t : array();
+		if ( ! $t || is_wp_error( $t ) ) {
+			return array();
+		}
+		// WordPress stores term names HTML-encoded ("J&amp;W Area"); keep plain text here and escape on output,
+		// otherwise the name gets encoded twice in the browser.
+		return array_map(
+			function ( $term ) {
+				$term       = clone $term;
+				$term->name = html_entity_decode( $term->name, ENT_QUOTES, 'UTF-8' );
+				return $term;
+			},
+			$t
+		);
 	};
 	$types = $terms( 'jc_type' );
 	$areas = $terms( 'jc_area' );
@@ -415,7 +427,7 @@ function jcr_get_properties( $args = array() ) {
 			continue;
 		}
 		// A date search only matches homes that can actually be booked for that long (and are for rent).
-		if ( $nights && ( 'sale' === $p['purpose'] || $p['min_stay'] > $nights ) ) {
+		if ( $nights && ( 'sale' === $p['purpose'] || jcr_min_nights( $p ) > $nights ) ) {
 			continue;
 		}
 		$p['_order']       = $order++;
@@ -658,4 +670,25 @@ function jcr_whatsapp_url( $text = '' ) {
 		return '';
 	}
 	return 'https://wa.me/' . $num . ( $text ? '?text=' . rawurlencode( $text ) : '' );
+}
+
+/** "30 nights", "6 months" or "1 year": the minimum stay in the unit the property is rented by. */
+function jcr_min_stay_label( $p ) {
+	if ( 'year' === $p['period'] ) {
+		$n = max( 1, (int) round( $p['min_stay'] / 365 ) );
+		/* translators: %d: years */
+		return sprintf( _n( '%d year', '%d years', $n, 'jc-rentals' ), $n );
+	}
+	if ( 'month' === $p['period'] ) {
+		$n = max( 1, (int) round( $p['min_stay'] / 30 ) );
+		/* translators: %d: months */
+		return sprintf( _n( '%d month', '%d months', $n, 'jc-rentals' ), $n );
+	}
+	/* translators: %d: nights */
+	return sprintf( _n( '%d night', '%d nights', $p['min_stay'], 'jc-rentals' ), $p['min_stay'] );
+}
+
+/** Fewest nights a request may cover. Month/year stays run in calendar months, so a "1 month" stay can be 28–31 nights. */
+function jcr_min_nights( $p ) {
+	return in_array( $p['period'], array( 'month', 'year' ), true ) ? max( 1, $p['min_stay'] - 3 ) : max( 1, (int) $p['min_stay'] );
 }

@@ -455,19 +455,7 @@ class JCR_Frontend {
 			$rows[] = array( 'label' => __( 'Check-out', 'jc-rentals' ), 'value' => $p['checkout'] );
 		}
 		if ( $p['min_stay'] > 1 && 'rent' === $p['purpose'] ) {
-			if ( 'year' === $p['period'] ) {
-				$n = max( 1, (int) round( $p['min_stay'] / 365 ) );
-				/* translators: %d: years */
-				$min = sprintf( _n( '%d year', '%d years', $n, 'jc-rentals' ), $n );
-			} elseif ( 'month' === $p['period'] ) {
-				$n = max( 1, (int) round( $p['min_stay'] / 30 ) );
-				/* translators: %d: months */
-				$min = sprintf( _n( '%d month', '%d months', $n, 'jc-rentals' ), $n );
-			} else {
-				/* translators: %d: nights */
-				$min = sprintf( _n( '%d night', '%d nights', $p['min_stay'], 'jc-rentals' ), $p['min_stay'] );
-			}
-			$rows[] = array( 'label' => __( 'Minimum stay', 'jc-rentals' ), 'value' => $min );
+			$rows[] = array( 'label' => __( 'Minimum stay', 'jc-rentals' ), 'value' => jcr_min_stay_label( $p ) );
 		}
 		if ( $p['price_note'] ) {
 			$rows[] = array( 'label' => __( 'Pricing', 'jc-rentals' ), 'value' => $p['price_note'] );

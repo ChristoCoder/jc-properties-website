@@ -149,7 +149,8 @@ class JCR_Bookings {
 	/** Booked/blocked ranges for the public calendar: [[start, end], ...] (end = check-out day). */
 	public static function public_ranges( $property_id ) {
 		$from = jcr_add_days( jcr_today(), -1 );
-		$to   = jcr_add_days( jcr_today(), 800 );
+		// Far enough ahead for the longest lease we offer (5 years, starting up to 18 months out).
+		$to   = jcr_add_days( jcr_today(), 2400 );
 		$out  = array();
 		foreach ( self::query( array( 'property' => $property_id, 'from' => $from, 'to' => $to, 'status' => self::BLOCKING ) ) as $r ) {
 			$out[] = array( $r['start_date'], $r['end_date'] );
