@@ -196,7 +196,9 @@ class JCR_Rest {
 			if ( $checkout <= $checkin ) {
 				return new WP_Error( 'jcr_dates', __( 'Check-out must be after check-in.', 'jc-rentals' ), array( 'status' => 400 ) );
 			}
-			if ( jcr_nights( $checkin, $checkout ) < $p['min_stay'] ) {
+			// Month/year stays are booked in calendar months, so a 1-month stay can be 28–31 nights.
+			$min_nights = in_array( $p['period'], array( 'month', 'year' ), true ) ? max( 1, $p['min_stay'] - 3 ) : $p['min_stay'];
+			if ( jcr_nights( $checkin, $checkout ) < $min_nights ) {
 				/* translators: %d: nights */
 				return new WP_Error( 'jcr_dates', sprintf( __( 'The minimum stay is %d nights.', 'jc-rentals' ), $p['min_stay'] ), array( 'status' => 400 ) );
 			}

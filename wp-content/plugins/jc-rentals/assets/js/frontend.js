@@ -373,10 +373,10 @@
 						label('checkin', s);
 						label('checkout', e);
 						form.querySelectorAll('[data-jcr-open]').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-jcr-open') === (s && !e ? 'checkout' : 'checkin')); });
+						// Stay open after both dates: the visitor closes it with Done, Escape or a click outside.
 						if (s && e) {
 							var ex = explore();
 							if (ex && ex.__jcrSet) { ex.__jcrSet(current()); }
-							setTimeout(close, 280);
 						} else if (!s && !e) {
 							var ex2 = explore();
 							if (ex2 && ex2.__jcrSet) { ex2.__jcrSet(current()); }
@@ -407,14 +407,22 @@
 		form.addEventListener('click', function (e) {
 			var opener = e.target.closest('[data-jcr-open]');
 			if (opener) {
+				// Clicking "Check in" or "Check out" opens (or switches to) the calendar; it never closes it.
 				e.preventDefault();
-				if (pop.hidden) { open(opener.getAttribute('data-jcr-open')); } else { close(); }
+				open(opener.getAttribute('data-jcr-open'));
 				return;
 			}
 			if (e.target.closest('[data-jcr-done]')) { e.preventDefault(); close(); }
 			if (e.target.closest('[data-jcr-clear]')) { e.preventDefault(); if (cal) { cal.clear(); } else { form.__jcrReset(); } }
 		});
-		document.addEventListener('click', function (e) { if (!pop.hidden && !form.contains(e.target)) { close(); } });
+		// Close on a click outside. Use the event's original path: picking a day redraws the calendar,
+		// so by the time this runs the clicked day is no longer in the page and contains() would say "outside".
+		document.addEventListener('click', function (e) {
+			if (pop.hidden) { return; }
+			var path = e.composedPath ? e.composedPath() : [];
+			if (path.indexOf(form) !== -1 || form.contains(e.target) || !document.contains(e.target)) { return; }
+			close();
+		});
 		document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !pop.hidden) { close(); } });
 
 		var area = form.querySelector('[name="area"]');
@@ -443,25 +451,112 @@
 
 	/* Booking widget -------------------------------------------------------- */
 
+	/**
+	 * How a property is booked depends on how it is priced:
+	 *  - "days"  (per night / per week): pick check-in and check-out on a day calendar.
+	 *  - "month" (per month): pick the move-in day, then the number of months.
+	 *  - "year"  (per year): pick the move-in month, then the number of years. No individual days.
+	 */
+	function bookingMode(p) {
+		if (p.period === 'year') { return 'year'; }
+		if (p.period === 'month') { return 'month'; }
+		return 'days';
+	}
+
+	function nightBooked(ranges, day) {
+		return (ranges || []).some(function (r) { return r[0] <= day && day < r[1]; });
+	}
+
+	/** First booked night on or after `start`, or null. */
+	function firstBookedFrom(ranges, start) {
+		var first = null;
+		(ranges || []).forEach(function (r) {
+			if (r[1] > start) {
+				var s = r[0] < start ? start : r[0];
+				if (!first || s < first) { first = s; }
+			}
+		});
+		return first;
+	}
+
+	/** How many whole units (months or years) fit from `start` before the next booking, up to `cap`. */
+	function maxUnits(ranges, start, monthsPerUnit, cap) {
+		if (nightBooked(ranges, start)) { return 0; }
+		var stop = firstBookedFrom(ranges, start);
+		if (!stop) { return cap; }
+		var n = 0;
+		while (n < cap && U.addMonthsKeepDay(start, (n + 1) * monthsPerUnit) <= stop) { n++; }
+		return n;
+	}
+
+	function unitLabel(mode, n) {
+		if (mode === 'year') { return n + ' ' + (n === 1 ? I.year : I.years); }
+		return n + ' ' + (n === 1 ? I.month : I.months);
+	}
+
+	/** Grid of upcoming months to choose a move-in month (yearly leases). */
+	function renderMonthPicker(el, o) {
+		var first = U.addMonthsKeepDay(C.today.slice(0, 8) + '01', 1); // Leases start on the 1st, from next month.
+		var html = '<div class="jcr-mp" role="group">';
+		for (var i = 0; i < 18; i++) {
+			var m = U.addMonthsKeepDay(first, i);
+			var free = maxUnits(o.ranges, m, 12, 1) > 0;
+			html += '<button type="button" class="jcr-mp__m' + (m === o.selected ? ' is-selected' : '') + '" data-month="' + m + '"' + (free ? '' : ' disabled') + '>'
+				+ '<b>' + esc(U.fmtMonthShort.format(U.parse(m))) + '</b>' + (free ? '' : '<small>' + esc(I.taken) + '</small>') + '</button>';
+		}
+		html += '</div>' + (o.onDone ? '<div class="jcr-cal__foot"><span class="jcr-cal__hint">' + esc(o.selected ? fmtDate(o.selected) : I.pickMonth) + '</span><span class="jcr-cal__actions"><button type="button" class="jcr-btn jcr-btn--sm jcr-mp__done">' + esc(I.done) + '</button></span></div>' : '');
+		el.innerHTML = html;
+		el.__jcrMp = o;
+		if (!el.__jcrMpBound) {
+			el.__jcrMpBound = true;
+			el.addEventListener('click', function (e) {
+				var cfg = el.__jcrMp;
+				if (e.target.closest('.jcr-mp__done')) { e.preventDefault(); if (cfg.onDone) { cfg.onDone(); } return; }
+				var b = e.target.closest('[data-month]');
+				if (!b || b.disabled) { return; }
+				e.preventDefault();
+				cfg.selected = b.getAttribute('data-month');
+				renderMonthPicker(el, cfg);
+				if (cfg.onPick) { cfg.onPick(cfg.selected); }
+			});
+		}
+	}
+
+	function fmtDate(d) { return d ? U.fmtDate.format(U.parse(d)) : ''; }
+
 	function renderBooking(root, p, opts) {
 		opts = opts || {};
+		var mode = bookingMode(p);
 		var nightly = p.period === 'night';
 		var inquiry = isInquiry(p);
 		var wa = waLink(p);
+		var unitMonths = mode === 'year' ? 12 : 1;
+		var cap = mode === 'year' ? 5 : 24;
+		var minUnits = mode === 'month' ? Math.max(1, Math.round((p.min_stay || 30) / 30)) : 1;
 		var box = document.createElement('div');
-		box.className = 'jcr-bw' + (opts.inline ? ' jcr-bw--inline' : '') + (inquiry ? ' jcr-bw--inquiry' : '');
-		var sLbl = nightly ? I.checkin : I.movein;
-		var eLbl = nightly ? I.checkout : I.moveout;
+		box.className = 'jcr-bw jcr-bw--' + mode + (opts.inline ? ' jcr-bw--inline' : '') + (inquiry ? ' jcr-bw--inquiry' : '');
+
+		var dates = '';
+		if (!inquiry) {
+			if (mode === 'days') {
+				dates = '<div class="jcr-bw__dates">'
+					+ '<button type="button" class="jcr-bw__date" data-k="start"><small>' + esc(nightly ? I.checkin : I.movein) + '</small><b>' + esc(I.addDate) + '</b></button>'
+					+ '<button type="button" class="jcr-bw__date" data-k="end"><small>' + esc(nightly ? I.checkout : I.moveout) + '</small><b>' + esc(I.addDate) + '</b></button>'
+					+ '</div>';
+			} else {
+				var lens = '';
+				for (var n = minUnits; n <= cap; n++) { lens += '<option value="' + n + '">' + esc(unitLabel(mode, n)) + '</option>'; }
+				dates = '<div class="jcr-bw__dates">'
+					+ '<button type="button" class="jcr-bw__date" data-k="start"><small>' + esc(mode === 'year' ? I.moveInMonth : I.movein) + '</small><b>' + esc(mode === 'year' ? I.pickMonth : I.addDate) + '</b></button>'
+					+ '<label class="jcr-bw__date jcr-bw__len"><small>' + esc(mode === 'year' ? I.leaseLength : I.stayLength) + '</small><select name="units">' + lens + '</select></label>'
+					+ '</div>';
+			}
+			dates += '<div class="jcr-bw__cal"' + (opts.inline ? '' : ' hidden') + '></div>';
+		}
 
 		box.innerHTML =
-			'<div class="jcr-bw__price">' + p.price_html + (p.reduced ? ' <span class="jcr-badge jcr-badge--deal">' + ic('tag') + 'Price reduced</span>' : '') + '</div>'
-			+ (inquiry
-				? '<p class="jcr-bw__notice">' + ic('info') + '<span>' + esc(p.purpose === 'sale' ? I.saleNotice : I.rentedNotice) + '</span></p>'
-				: '<div class="jcr-bw__dates">'
-					+ '<button type="button" class="jcr-bw__date" data-k="start"><small>' + esc(sLbl) + '</small><b>' + esc(I.addDate) + '</b></button>'
-					+ '<button type="button" class="jcr-bw__date" data-k="end"><small>' + esc(eLbl) + '</small><b>' + esc(I.addDate) + '</b></button>'
-					+ '</div>'
-					+ '<div class="jcr-bw__cal"' + (opts.inline ? '' : ' hidden') + '></div>')
+			'<div class="jcr-bw__price">' + p.price_html + (p.reduced ? ' <span class="jcr-badge jcr-badge--deal">' + ic('tag') + esc(I.reduced) + '</span>' : '') + '</div>'
+			+ (inquiry ? '<p class="jcr-bw__notice">' + ic('info') + '<span>' + esc(p.purpose === 'sale' ? I.saleNotice : I.rentedNotice) + '</span></p>' : dates)
 			+ '<form class="jcr-bw__form" novalidate>'
 			+ (inquiry ? '' : '<label class="jcr-field jcr-field--inline"><span>' + esc(I.guests) + '</span><input type="number" name="guests" min="1" max="' + (p.guests || 50) + '" inputmode="numeric" placeholder="1"></label>')
 			+ '<div class="jcr-bw__summary" hidden></div>'
@@ -482,14 +577,55 @@
 		var old = root.querySelector('.jcr-bw');
 		if (old) { old.replaceWith(box); } else { root.appendChild(box); }
 
-		var st = { start: null, end: null, t0: Date.now() };
+		var st = { start: null, end: null, units: minUnits, t0: Date.now() };
 		var form = box.querySelector('form');
 		var calEl = box.querySelector('.jcr-bw__cal');
+		var unitsEl = box.querySelector('[name="units"]');
 		var submit = box.querySelector('.jcr-bw__submit');
 		var fields = box.querySelector('.jcr-bw__fields');
 		var msg = box.querySelector('.jcr-form-msg');
 		var cal = null;
+		var ranges = p.availability || null;
 		var waiting = [];
+
+		function hideCal() { if (calEl && !opts.inline) { calEl.hidden = true; } }
+
+		function buildPicker() {
+			if (mode === 'days') {
+				cal = new window.JCRCal(calEl, {
+					months: opts.months || 1,
+					booked: ranges,
+					minStay: p.min_stay || 1,
+					start: st.start,
+					end: st.end,
+					onDone: opts.inline ? null : hideCal,
+					onChange: function (s, e) { setDays(s, e, false); }
+				});
+			} else if (mode === 'month') {
+				cal = new window.JCRCal(calEl, {
+					months: opts.months || 1,
+					booked: ranges,
+					single: true,
+					start: st.start,
+					end: st.end,
+					isDisabled: function (d) { return maxUnits(ranges, d, 1, minUnits) < minUnits; },
+					onDone: opts.inline ? null : hideCal,
+					onChange: function (s) { setStart(s, false); }
+				});
+			} else {
+				cal = {
+					refresh: function () {
+						renderMonthPicker(calEl, {
+							ranges: ranges,
+							selected: st.start,
+							onDone: opts.inline ? null : hideCal,
+							onPick: function (m) { setStart(m, false); }
+						});
+					}
+				};
+				cal.refresh();
+			}
+		}
 
 		function ensureCal(cb) {
 			if (!calEl) { return; }
@@ -497,29 +633,16 @@
 			if (cb) { waiting.push(cb); }
 			if (calEl.__loading) { return; }
 			calEl.__loading = true;
-			var build = function (ranges) {
-				cal = new window.JCRCal(calEl, {
-					months: opts.months || 1,
-					booked: ranges || [],
-					minStay: p.min_stay || 1,
-					start: st.start,
-					end: st.end,
-					onChange: function (s, e) {
-						setDates(s, e, false);
-						if (s && e && !opts.inline) { setTimeout(function () { calEl.hidden = true; }, 280); }
-					}
-				});
-				waiting.splice(0).forEach(function (fn) { fn(); });
-			};
-			if (p.availability) {
-				build(p.availability);
+			var go = function () { buildPicker(); waiting.splice(0).forEach(function (fn) { fn(); }); };
+			if (ranges) {
+				go();
 			} else {
 				calEl.innerHTML = '<div class="jcr-spinner" aria-hidden="true"></div>';
 				api('availability/' + p.id).then(function (r) {
-					p.availability = r.booked || [];
+					ranges = p.availability = r.booked || [];
 					if (r.status) { p.status = r.status; }
-					build(p.availability);
-				}).catch(function () { build([]); });
+					go();
+				}).catch(function () { ranges = []; go(); });
 			}
 		}
 
@@ -527,33 +650,44 @@
 			var el = box.querySelector('.jcr-bw__summary');
 			if (!el) { return; }
 			if (!(st.start && st.end)) { el.hidden = true; el.innerHTML = ''; return; }
-			var n = U.diff(st.start, st.end);
 			var priced = p.price !== '' && p.price != null;
 			var html = '';
-			if (nightly) {
-				html = '<div><span>' + (priced ? money(p.price, p.currency) + ' × ' : '') + n + ' ' + esc(n === 1 ? I.night : I.nights) + '</span>'
-					+ (priced ? '<span>' + money(p.price * n, p.currency) + '</span>' : '') + '</div>';
-				if (priced) { html += '<div class="is-total"><span>' + esc(I.total) + '</span><strong>' + money(p.price * n, p.currency) + '</strong></div>'; }
-			} else if (p.period === 'week') {
-				var w = Math.max(1, Math.round(n / 7));
-				html = '<div><span>' + fmt(st.start) + ' – ' + fmt(st.end) + '</span><span>≈ ' + w + ' ' + esc(w === 1 ? I.week : I.weeks) + '</span></div>';
-				if (priced) { html += '<div class="is-total"><span>' + esc(I.total) + '</span><strong>' + money(p.price * w, p.currency) + '</strong></div>'; }
+			if (mode === 'days') {
+				var n = U.diff(st.start, st.end);
+				if (nightly) {
+					html = '<div><span>' + (priced ? money(p.price, p.currency) + ' × ' : '') + n + ' ' + esc(n === 1 ? I.night : I.nights) + '</span>'
+						+ (priced ? '<span>' + money(p.price * n, p.currency) + '</span>' : '') + '</div>';
+					if (priced) { html += '<div class="is-total"><span>' + esc(I.total) + '</span><strong>' + money(p.price * n, p.currency) + '</strong></div>'; }
+				} else {
+					var w = Math.max(1, Math.round(n / 7));
+					html = '<div><span>' + fmt(st.start) + ' – ' + fmt(st.end) + '</span><span>≈ ' + w + ' ' + esc(w === 1 ? I.week : I.weeks) + '</span></div>';
+					if (priced) { html += '<div class="is-total"><span>' + esc(I.total) + '</span><strong>' + money(p.price * w, p.currency) + '</strong></div>'; }
+				}
 			} else {
-				var mo = Math.max(1, Math.round(n / 30.4));
-				html = '<div><span>' + fmt(st.start) + ' – ' + fmt(st.end) + '</span><span>≈ ' + mo + ' ' + esc(mo === 1 ? I.month : I.months) + '</span></div>';
+				html = '<div><span>' + esc(I.movein) + '</span><span>' + esc(fmtDate(st.start)) + '</span></div>'
+					+ '<div><span>' + esc(I.moveout) + '</span><span>' + esc(fmtDate(st.end)) + '</span></div>';
+				if (priced) {
+					html += '<div><span>' + money(p.price, p.currency) + ' × ' + esc(unitLabel(mode, st.units)) + '</span><span>' + money(p.price * st.units, p.currency) + '</span></div>'
+						+ '<div class="is-total"><span>' + esc(I.totalRent) + '</span><strong>' + money(p.price * st.units, p.currency) + '</strong></div>';
+				}
 			}
 			el.innerHTML = html;
 			el.hidden = false;
 		}
 
-		function setDates(s, e, external) {
-			st.start = s || null;
-			st.end = e || null;
-			box.querySelectorAll('.jcr-bw__date').forEach(function (b) {
-				var v = b.getAttribute('data-k') === 'start' ? st.start : st.end;
-				b.querySelector('b').textContent = v ? fmt(v) : I.addDate;
+		function paintButtons() {
+			box.querySelectorAll('.jcr-bw__date[data-k]').forEach(function (b) {
+				var k = b.getAttribute('data-k');
+				var v = k === 'start' ? st.start : st.end;
+				var text = I.addDate;
+				if (v) { text = mode === 'year' ? U.fmtMonthShort.format(U.parse(v)) : (mode === 'month' ? fmtDate(v) : fmt(v)); } else if (mode === 'year') { text = I.pickMonth; }
+				b.querySelector('b').textContent = text;
 				b.classList.toggle('has-value', !!v);
 			});
+		}
+
+		function broadcast(external) {
+			paintButtons();
 			summary();
 			if (msg && st.start && st.end) { msg.textContent = ''; msg.className = 'jcr-form-msg'; }
 			if (!external) {
@@ -561,9 +695,36 @@
 			}
 		}
 
-		box.querySelectorAll('.jcr-bw__date').forEach(function (b) {
+		// Day-calendar homes: both dates come from the calendar.
+		function setDays(s, e, external) {
+			st.start = s || null;
+			st.end = e || null;
+			broadcast(external);
+		}
+
+		// Month/year homes: the end date follows from the move-in date and the chosen length.
+		function setStart(s, external) {
+			st.start = s || null;
+			var max = st.start ? maxUnits(ranges, st.start, unitMonths, cap) : cap;
+			if (unitsEl) {
+				[].forEach.call(unitsEl.options, function (o) { o.disabled = +o.value > max; });
+				if (st.units > max) { st.units = Math.max(minUnits, max); unitsEl.value = String(st.units); }
+			}
+			st.end = st.start && max >= minUnits ? U.addMonthsKeepDay(st.start, st.units * unitMonths) : null;
+			if (cal && mode === 'month') { cal.set(st.start, st.end, true); }
+			if (cal && mode === 'year') { cal.refresh(); }
+			broadcast(external);
+		}
+
+		if (unitsEl) {
+			unitsEl.addEventListener('change', function () {
+				st.units = +unitsEl.value || minUnits;
+				if (st.start) { setStart(st.start, false); }
+			});
+		}
+		box.querySelectorAll('.jcr-bw__date[data-k]').forEach(function (b) {
 			b.addEventListener('click', function () {
-				if (!opts.inline) { calEl.hidden = !calEl.hidden; }
+				if (calEl) { calEl.hidden = false; }
 				ensureCal();
 			});
 		});
@@ -573,9 +734,15 @@
 			var d = ev.detail || {};
 			if (d.id !== p.id || d.source === box || !box.isConnected) { return; }
 			ensureCal(function () {
-				if (d.start && d.end && !cal.isFree(d.start, d.end)) { return; }
-				cal.set(d.start, d.end, true);
-				setDates(d.start, d.end, true);
+				if (mode === 'days') {
+					if (d.start && d.end && !cal.isFree(d.start, d.end)) { return; }
+					cal.set(d.start, d.end, true);
+					setDays(d.start, d.end, true);
+				} else {
+					// The availability calendar only picks the move-in date; this box works out the rest
+					// and tells everyone the full stay.
+					setStart(d.start, false);
+				}
 			});
 		});
 		root.__jcrOpen = function () {
@@ -587,13 +754,14 @@
 			msg.textContent = '';
 			msg.className = 'jcr-form-msg';
 			if (!inquiry && !(st.start && st.end)) {
-				msg.textContent = I.needDates;
+				msg.textContent = mode === 'days' ? I.needDates : I.needMoveIn;
 				msg.classList.add('is-error');
 				if (calEl) { calEl.hidden = false; ensureCal(); }
 				return;
 			}
 			if (fields.hidden) {
 				fields.hidden = false;
+				hideCal();
 				submit.textContent = I.sendRequest;
 				var first = fields.querySelector('input');
 				if (first) { first.focus(); }
@@ -629,8 +797,12 @@
 				submit.textContent = inquiry ? I.sendInquiry : I.sendRequest;
 				if (err && err.code === 'jcr_conflict') {
 					api('availability/' + p.id).then(function (r) {
-						p.availability = r.booked || [];
-						if (cal) { cal.setBooked(p.availability); cal.clear(); }
+						ranges = p.availability = r.booked || [];
+						cal = null;
+						if (calEl) { calEl.__loading = false; calEl.innerHTML = ''; }
+						st.start = st.end = null;
+						broadcast(true);
+						ensureCal();
 					});
 				}
 			});
@@ -646,6 +818,7 @@
 		if (p) { renderBooking(root, p, {}); }
 	}
 
+	/** The "Availability" section on a property page, matching the booking box's mode. */
 	function initAvailability(root) {
 		if (root.__jcr) { return; }
 		root.__jcr = true;
@@ -654,13 +827,32 @@
 		var p = props[id];
 		var host = root.querySelector('.jcr-availability__cal');
 		if (!p || !host) { return; }
-		var cal = new window.JCRCal(host, {
+		var mode = bookingMode(p);
+		var ranges = p.availability || [];
+		var tell = function (s, e) {
+			document.dispatchEvent(new CustomEvent('jcr:dates', { detail: { id: id, start: s, end: e, source: root } }));
+		};
+		var cal = null;
+		var picked = null;
+		if (mode === 'year') {
+			var draw = function () { renderMonthPicker(host, { ranges: ranges, selected: picked, onPick: function (m) { picked = m; tell(m, null); } }); };
+			draw();
+			document.addEventListener('jcr:dates', function (ev) {
+				var d = ev.detail || {};
+				if (d.id !== id || d.source === root) { return; }
+				picked = d.start || null;
+				draw();
+			});
+			return;
+		}
+		var minUnits = Math.max(1, Math.round((p.min_stay || 30) / 30));
+		cal = new window.JCRCal(host, {
 			months: window.innerWidth < 760 ? 1 : (+root.getAttribute('data-months') || 2),
-			booked: p.availability || [],
+			booked: ranges,
 			minStay: p.min_stay || 1,
-			onChange: function (s, e) {
-				document.dispatchEvent(new CustomEvent('jcr:dates', { detail: { id: id, start: s, end: e, source: root } }));
-			}
+			single: mode === 'month',
+			isDisabled: mode === 'month' ? function (d) { return maxUnits(ranges, d, 1, minUnits) < minUnits; } : null,
+			onChange: function (s, e) { tell(s, mode === 'month' ? null : e); }
 		});
 		document.addEventListener('jcr:dates', function (ev) {
 			var d = ev.detail || {};

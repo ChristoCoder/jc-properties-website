@@ -99,11 +99,13 @@ while ( have_posts() ) :
 							<h2><?php esc_html_e( 'Availability', 'jc-rentals' ); ?></h2>
 							<p class="jcr-muted">
 								<?php
-								echo esc_html(
-									'night' === $p['period']
-										? __( 'Pick your check-in and check-out dates. Crossed-out days are already booked.', 'jc-rentals' )
-										: __( 'Pick your move-in and move-out dates. Crossed-out days are already taken.', 'jc-rentals' )
+								$jcr_avail_help = array(
+									'night' => __( 'Pick your check-in and check-out dates. Crossed-out days are already booked.', 'jc-rentals' ),
+									'week'  => __( 'Pick your move-in and move-out dates. Crossed-out days are already taken.', 'jc-rentals' ),
+									'month' => __( 'Pick the day you would like to move in (crossed-out days are taken), then choose how many months in the booking box.', 'jc-rentals' ),
+									'year'  => __( 'Choose the month you would like to move in, then the lease length in the booking box. Months marked "Taken" are not available.', 'jc-rentals' ),
 								);
+								echo esc_html( isset( $jcr_avail_help[ $p['period'] ] ) ? $jcr_avail_help[ $p['period'] ] : $jcr_avail_help['week'] );
 								?>
 							</p>
 							<?php echo JCR_Frontend::sc_calendar( array( 'id' => $p['id'] ) ); // phpcs:ignore ?>

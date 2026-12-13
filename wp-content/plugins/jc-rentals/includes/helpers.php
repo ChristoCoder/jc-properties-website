@@ -94,7 +94,8 @@ function jcr_periods() {
 	return array(
 		'night' => __( 'per night', 'jc-rentals' ),
 		'week'  => __( 'per week', 'jc-rentals' ),
-		'month' => __( 'per month', 'jc-rentals' ),
+		'month' => __( 'per month (long-term)', 'jc-rentals' ),
+		'year'  => __( 'per year (long-term lease)', 'jc-rentals' ),
 		'sale'  => __( 'sale price (one-time)', 'jc-rentals' ),
 	);
 }
@@ -104,6 +105,7 @@ function jcr_period_suffix( $period ) {
 		'night' => __( 'night', 'jc-rentals' ),
 		'week'  => __( 'week', 'jc-rentals' ),
 		'month' => __( 'month', 'jc-rentals' ),
+		'year'  => __( 'year', 'jc-rentals' ),
 	);
 	return isset( $map[ $period ] ) ? $map[ $period ] : '';
 }

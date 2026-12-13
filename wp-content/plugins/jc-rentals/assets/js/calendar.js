@@ -16,16 +16,14 @@
 	function monthStart(s) { return s.slice(0, 8) + '01'; }
 
 	var lang = (document.documentElement.lang || 'en').replace('_', '-');
-	var fmtMonth, fmtShort, fmtLong;
-	try {
-		fmtMonth = new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric', timeZone: 'UTC' });
-		fmtShort = new Intl.DateTimeFormat(lang, { month: 'short', day: 'numeric', timeZone: 'UTC' });
-		fmtLong = new Intl.DateTimeFormat(lang, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-	} catch (e) {
-		fmtMonth = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-		fmtShort = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-		fmtLong = new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+	function dtf(o) {
+		try { return new Intl.DateTimeFormat(lang, Object.assign({ timeZone: 'UTC' }, o)); } catch (e) { return new Intl.DateTimeFormat('en', Object.assign({ timeZone: 'UTC' }, o)); }
 	}
+	var fmtMonth = dtf({ month: 'long', year: 'numeric' });
+	var fmtMonthShort = dtf({ month: 'short', year: 'numeric' });
+	var fmtShort = dtf({ month: 'short', day: 'numeric' });
+	var fmtDate = dtf({ month: 'short', day: 'numeric', year: 'numeric' });
+	var fmtLong = dtf({ weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 	var weekdays = (function () {
 		var f;
 		try { f = new Intl.DateTimeFormat(lang, { weekday: 'narrow', timeZone: 'UTC' }); } catch (e) { f = new Intl.DateTimeFormat('en', { weekday: 'narrow', timeZone: 'UTC' }); }
@@ -46,6 +44,12 @@
 			minStay: 1,
 			horizon: 730,
 			onChange: null,
+			// single: pick one day (e.g. a move-in date); the end date is set from outside.
+			single: false,
+			// isDisabled(day): extra rule for days that can't be picked as a start.
+			isDisabled: null,
+			// onDone: when set, a "Done" button is shown (used to close a pop-out calendar).
+			onDone: null,
 			i18n: (cfg.i18n || {})
 		}, opts || {});
 		this.start = this.o.start || null;
@@ -76,7 +80,9 @@
 	};
 
 	JCRCal.prototype.isBooked = function (d) { return !!this.nights[d]; };
-	JCRCal.prototype.canStart = function (d) { return d >= this.o.today && d < this.maxDate && !this.isBooked(d); };
+	JCRCal.prototype.canStart = function (d) {
+		return d >= this.o.today && d < this.maxDate && !this.isBooked(d) && !(this.o.isDisabled && this.o.isDisabled(d));
+	};
 
 	/** Latest possible end date for a stay starting on `start` (first booked night after it). */
 	JCRCal.prototype.maxEndFor = function (start) {
@@ -88,13 +94,17 @@
 		return d;
 	};
 
-	JCRCal.prototype.picking = function () { return !!(this.start && !this.end); };
+	JCRCal.prototype.picking = function () { return !this.o.single && !!(this.start && !this.end); };
 
 	JCRCal.prototype.state = function (d, maxEnd) {
 		var cls = [];
 		var disabled = false;
 		var picking = this.picking();
 		if (d < this.o.today || d >= this.maxDate) { cls.push('is-past'); disabled = true; }
+		else if (this.o.single) {
+			if (this.isBooked(d)) { cls.push('is-booked'); disabled = true; }
+			else if (!this.canStart(d)) { cls.push('is-unreachable'); disabled = true; }
+		}
 		else if (this.isBooked(d)) {
 			cls.push('is-booked');
 			// The first booked day can still be a check-out day.
@@ -137,7 +147,10 @@
 			html += '</div></div>';
 		}
 		html += '</div><div class="jcr-cal__foot"><span class="jcr-cal__hint" aria-live="polite">' + this.hint() + '</span>'
-			+ '<button type="button" class="jcr-link jcr-cal__clear"' + (this.start ? '' : ' hidden') + '>' + (i18n.clear || 'Clear dates') + '</button></div>';
+			+ '<span class="jcr-cal__actions">'
+			+ '<button type="button" class="jcr-link jcr-cal__clear"' + (this.start ? '' : ' hidden') + '>' + (i18n.clear || 'Clear dates') + '</button>'
+			+ (this.o.onDone ? '<button type="button" class="jcr-btn jcr-btn--sm jcr-cal__done">' + (i18n.done || 'Done') + '</button>' : '')
+			+ '</span></div>';
 		this.el.innerHTML = html;
 	};
 
@@ -154,6 +167,10 @@
 
 	JCRCal.prototype.hint = function () {
 		var i = this.o.i18n;
+		if (this.o.single) {
+			if (this.start && this.end) { return fmtDate.format(parse(this.start)) + ' → ' + fmtDate.format(parse(this.end)); }
+			return this.start ? fmtDate.format(parse(this.start)) : (i.selectMoveIn || 'Select a move-in date');
+		}
 		if (this.start && this.end) {
 			var n = diff(this.start, this.end);
 			return fmtShort.format(parse(this.start)) + ' – ' + fmtShort.format(parse(this.end)) + ' · ' + n + ' ' + (n === 1 ? (i.night || 'night') : (i.nights || 'nights'));
@@ -186,11 +203,18 @@
 			this.clear();
 			return;
 		}
+		if (e.target.closest('.jcr-cal__done')) {
+			e.preventDefault();
+			if (typeof this.o.onDone === 'function') { this.o.onDone(); }
+			return;
+		}
 		var btn = e.target.closest('.jcr-cal__day');
 		if (!btn || btn.disabled) { return; }
 		e.preventDefault();
 		var d = btn.getAttribute('data-date');
-		if (!this.start || this.end) {
+		if (this.o.single) {
+			if (this.canStart(d)) { this.start = d; this.end = null; }
+		} else if (!this.start || this.end) {
 			if (this.canStart(d)) { this.start = d; this.end = null; }
 		} else if (d <= this.start) {
 			if (this.canStart(d)) { this.start = d; }
@@ -232,6 +256,18 @@
 		return icons[name] || (name === 'left' ? '&lsaquo;' : '&rsaquo;');
 	}
 
-	JCRCal.util = { ymd: ymd, parse: parse, addDays: addDays, addMonths: addMonths, diff: diff, fmtShort: fmtShort, fmtLong: fmtLong };
+	/** Same day n months later, clamped to the end of shorter months (Jan 31 + 1 → Feb 28). */
+	function addMonthsKeepDay(s, n) {
+		var p = s.split('-');
+		var y = +p[0];
+		var m = +p[1] - 1;
+		var last = new Date(Date.UTC(y, m + n + 1, 0)).getUTCDate();
+		return ymd(new Date(Date.UTC(y, m + n, Math.min(+p[2], last))));
+	}
+
+	JCRCal.util = {
+		ymd: ymd, parse: parse, addDays: addDays, addMonths: addMonths, addMonthsKeepDay: addMonthsKeepDay, diff: diff,
+		fmtShort: fmtShort, fmtLong: fmtLong, fmtDate: fmtDate, fmtMonth: fmtMonth, fmtMonthShort: fmtMonthShort
+	};
 	window.JCRCal = JCRCal;
 })();

@@ -177,6 +177,17 @@ class JCR_Frontend {
 				'needDay'        => __( 'Please choose a day from today onwards.', 'jc-rentals' ),
 				'occupiedDay'    => __( 'Guests are staying there that day. Please choose another day.', 'jc-rentals' ),
 				'wantViewing'    => __( 'Want to see it first?', 'jc-rentals' ),
+				'reduced'        => __( 'Price reduced', 'jc-rentals' ),
+				'needMoveIn'     => __( 'Choose your move-in date first.', 'jc-rentals' ),
+				'moveInMonth'    => __( 'Move-in month', 'jc-rentals' ),
+				'pickMonth'      => __( 'Choose a month', 'jc-rentals' ),
+				'stayLength'     => __( 'Length of stay', 'jc-rentals' ),
+				'leaseLength'    => __( 'Lease length', 'jc-rentals' ),
+				'selectMoveIn'   => __( 'Select your move-in date', 'jc-rentals' ),
+				'taken'          => __( 'Taken', 'jc-rentals' ),
+				'totalRent'      => __( 'Total rent', 'jc-rentals' ),
+				'year'           => __( 'year', 'jc-rentals' ),
+				'years'          => __( 'years', 'jc-rentals' ),
 			),
 			'viewingSlots' => jcr_viewing_slots(),
 		);
@@ -442,8 +453,19 @@ class JCR_Frontend {
 			$rows[] = array( 'label' => __( 'Check-out', 'jc-rentals' ), 'value' => $p['checkout'] );
 		}
 		if ( $p['min_stay'] > 1 && 'rent' === $p['purpose'] ) {
-			/* translators: %d: nights */
-			$rows[] = array( 'label' => __( 'Minimum stay', 'jc-rentals' ), 'value' => sprintf( _n( '%d night', '%d nights', $p['min_stay'], 'jc-rentals' ), $p['min_stay'] ) );
+			if ( 'year' === $p['period'] ) {
+				$n = max( 1, (int) round( $p['min_stay'] / 365 ) );
+				/* translators: %d: years */
+				$min = sprintf( _n( '%d year', '%d years', $n, 'jc-rentals' ), $n );
+			} elseif ( 'month' === $p['period'] ) {
+				$n = max( 1, (int) round( $p['min_stay'] / 30 ) );
+				/* translators: %d: months */
+				$min = sprintf( _n( '%d month', '%d months', $n, 'jc-rentals' ), $n );
+			} else {
+				/* translators: %d: nights */
+				$min = sprintf( _n( '%d night', '%d nights', $p['min_stay'], 'jc-rentals' ), $p['min_stay'] );
+			}
+			$rows[] = array( 'label' => __( 'Minimum stay', 'jc-rentals' ), 'value' => $min );
 		}
 		if ( $p['price_note'] ) {
 			$rows[] = array( 'label' => __( 'Pricing', 'jc-rentals' ), 'value' => $p['price_note'] );
@@ -718,7 +740,7 @@ class JCR_Frontend {
 		?>
 		<div class="jcr-availability" data-jcr-availability="<?php echo (int) $p['id']; ?>" data-months="<?php echo (int) $a['months']; ?>">
 			<div class="jcr-availability__cal"></div>
-			<ul class="jcr-legend">
+			<ul class="jcr-legend"<?php echo 'year' === $p['period'] ? ' hidden' : ''; ?>>
 				<li><i class="is-free"></i><?php esc_html_e( 'Available', 'jc-rentals' ); ?></li>
 				<li><i class="is-booked"></i><?php esc_html_e( 'Booked', 'jc-rentals' ); ?></li>
 				<li><i class="is-selected"></i><?php esc_html_e( 'Your dates', 'jc-rentals' ); ?></li>
