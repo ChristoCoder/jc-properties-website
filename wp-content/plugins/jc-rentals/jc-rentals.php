@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       JC Rentals
  * Description:       Rental listings, availability calendars, booking requests and property maps for JC Property Management &amp; Sales.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Author:            JC Property Management &amp; Sales
  * Requires at least: 6.2
  * Requires PHP:      7.4
@@ -11,7 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'JCR_VERSION', '1.0.0' );
+define( 'JCR_VERSION', '1.1.0' );
 define( 'JCR_DB_VERSION', '3' );
 define( 'JCR_FILE', __FILE__ );
 define( 'JCR_DIR', plugin_dir_path( __FILE__ ) );

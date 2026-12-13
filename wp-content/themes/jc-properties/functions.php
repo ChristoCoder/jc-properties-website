@@ -5,7 +5,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'JCT_VERSION', '1.0.0' );
+define( 'JCT_VERSION', '1.1.0' );
 
 add_action(
 	'after_setup_theme',
