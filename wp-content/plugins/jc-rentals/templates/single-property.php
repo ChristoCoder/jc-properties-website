@@ -17,7 +17,7 @@ while ( have_posts() ) :
 	}
 	$status   = JCR_Bookings::status( $p['id'], $p['purpose'] );
 	$title    = wp_strip_all_tags( $p['title'] );
-	$archive  = get_post_type_archive_link( JCR_PT );
+	$archive  = jcr_listing_url( $p['purpose'] );
 	$wa       = jcr_whatsapp_url( __( "Hi! I'm interested in", 'jc-rentals' ) . ' ' . $title . ' ' . $p['url'] );
 	$is_rent  = 'rent' === $p['purpose'];
 	$headline = trim( ( $p['types'] ? $p['types'][0] : __( 'Home', 'jc-rentals' ) ) . ( $p['areas'] ? ' ' . __( 'in', 'jc-rentals' ) . ' ' . $p['areas'][0] : '' ) );
@@ -31,7 +31,7 @@ while ( have_posts() ) :
 			<?php endif; ?>
 
 			<nav class="jcr-crumbs" aria-label="<?php esc_attr_e( 'Breadcrumb', 'jc-rentals' ); ?>">
-				<a href="<?php echo esc_url( $archive ); ?>"><?php echo jcr_icon( 'left' ); // phpcs:ignore ?><?php esc_html_e( 'All properties', 'jc-rentals' ); ?></a>
+				<a href="<?php echo esc_url( $archive ); ?>"><?php echo jcr_icon( 'left' ); // phpcs:ignore ?><?php echo esc_html( $is_rent ? __( 'Rentals', 'jc-rentals' ) : __( 'For sale', 'jc-rentals' ) ); ?></a>
 			</nav>
 
 			<header class="jcr-single__head">

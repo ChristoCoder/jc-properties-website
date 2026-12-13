@@ -461,6 +461,55 @@ function jcr_viewing_allowed( $status ) {
 	return in_array( $code, array( 'available', 'sale' ), true );
 }
 
+/** URL path of the Rentals and For Sale listing pages. */
+function jcr_purpose_slugs() {
+	return apply_filters(
+		'jcr_purpose_slugs',
+		array(
+			'rent' => 'rentals',
+			'sale' => 'for-sale',
+		)
+	);
+}
+
+/**
+ * Listing page for rentals ('rent'), sales ('sale') or everything ('': the /properties/ page).
+ */
+function jcr_listing_url( $purpose = '' ) {
+	global $wp_rewrite;
+	$slugs = jcr_purpose_slugs();
+	if ( ! isset( $slugs[ $purpose ] ) ) {
+		return get_post_type_archive_link( JCR_PT );
+	}
+	if ( $wp_rewrite && $wp_rewrite->using_permalinks() ) {
+		return home_url( user_trailingslashit( $slugs[ $purpose ] ) );
+	}
+	return add_query_arg(
+		array(
+			'post_type'   => JCR_PT,
+			'jcr_purpose' => $purpose,
+		),
+		home_url( '/' )
+	);
+}
+
+/** 'rent' or 'sale' on the Rentals / For Sale pages, '' elsewhere. */
+function jcr_current_purpose() {
+	$p = get_query_var( 'jcr_purpose' );
+	return in_array( $p, array( 'rent', 'sale' ), true ) ? $p : '';
+}
+
+/** Heading for a listing page. */
+function jcr_purpose_title( $purpose ) {
+	if ( 'rent' === $purpose ) {
+		return __( 'Homes for rent in Belmopan', 'jc-rentals' );
+	}
+	if ( 'sale' === $purpose ) {
+		return __( 'Properties for sale', 'jc-rentals' );
+	}
+	return __( 'All properties', 'jc-rentals' );
+}
+
 /** Public, JSON-safe subset used by maps, cards and the booking modal. */
 function jcr_property_js( $p ) {
 	$status = isset( $p['availability'] ) ? $p['availability'] : JCR_Bookings::status( $p['id'], $p['purpose'] );

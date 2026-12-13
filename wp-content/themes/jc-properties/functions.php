@@ -164,10 +164,21 @@ function jct_social_svg( $network ) {
 	return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ( isset( $icons[ $network ] ) ? $icons[ $network ] : '' ) . '</svg>';
 }
 
+/** Rentals ('rent'), For Sale ('sale') or all-properties page (needs the JC Rentals plugin). */
+function jct_listing_url( $purpose = '' ) {
+	if ( function_exists( 'jcr_listing_url' ) ) {
+		return jcr_listing_url( $purpose );
+	}
+	return post_type_exists( 'jc_property' ) ? get_post_type_archive_link( 'jc_property' ) : home_url( '/' );
+}
+
 /** Menu fallback when no menu is assigned yet. */
 function jct_menu_fallback() {
 	$items = array();
-	if ( post_type_exists( 'jc_property' ) ) {
+	if ( function_exists( 'jcr_listing_url' ) ) {
+		$items[] = array( jcr_listing_url( 'rent' ), __( 'Rentals', 'jc-properties' ) );
+		$items[] = array( jcr_listing_url( 'sale' ), __( 'For Sale', 'jc-properties' ) );
+	} elseif ( post_type_exists( 'jc_property' ) ) {
 		$items[] = array( get_post_type_archive_link( 'jc_property' ), __( 'Properties', 'jc-properties' ) );
 	}
 	foreach ( array( 'about' => __( 'About', 'jc-properties' ), 'contact' => __( 'Contact', 'jc-properties' ) ) as $slug => $label ) {

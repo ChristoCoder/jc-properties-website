@@ -11,6 +11,8 @@ class JCR_Post_Types {
 		add_action( 'init', array( __CLASS__, 'register' ) );
 		add_action( 'pre_get_posts', array( __CLASS__, 'hide_from_queries' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'guard_hidden' ) );
+		add_filter( 'query_vars', array( __CLASS__, 'query_vars' ) );
+		add_filter( 'post_type_archive_title', array( __CLASS__, 'archive_title' ), 10, 2 );
 
 		// Amenity icon picker.
 		add_action( 'jc_amenity_add_form_fields', array( __CLASS__, 'amenity_add_field' ) );
@@ -54,6 +56,11 @@ class JCR_Post_Types {
 				),
 			)
 		);
+
+		// /rentals/ and /for-sale/: the same listing page, filtered.
+		foreach ( jcr_purpose_slugs() as $purpose => $slug ) {
+			add_rewrite_rule( '^' . preg_quote( $slug, '/' ) . '/?$', 'index.php?post_type=' . JCR_PT . '&jcr_purpose=' . $purpose, 'top' );
+		}
 
 		register_taxonomy(
 			'jc_type',
@@ -107,6 +114,17 @@ class JCR_Post_Types {
 				'rewrite'            => false,
 			)
 		);
+	}
+
+	public static function query_vars( $vars ) {
+		$vars[] = 'jcr_purpose';
+		return $vars;
+	}
+
+	/** Browser tab title for /rentals/ and /for-sale/. */
+	public static function archive_title( $title, $post_type ) {
+		$purpose = jcr_current_purpose();
+		return ( JCR_PT === $post_type && $purpose ) ? jcr_purpose_title( $purpose ) : $title;
 	}
 
 	/** Keep hidden properties out of archives and site search; sort the admin list by display order. */

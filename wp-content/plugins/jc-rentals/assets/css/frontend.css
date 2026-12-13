@@ -521,6 +521,10 @@ html.jcr-lock, html.jcr-lock body { overflow: hidden; }
 .jcr-archive__head { margin-bottom: 22px; }
 .jcr-archive__head h1 { margin: 0 0 4px; font-size: clamp(26px, 3vw, 36px); color: var(--jcr-ink); }
 .jcr-archive__head p { margin: 0; }
+.jcr-tabs { display: flex; gap: 6px; margin-top: 14px; }
+.jcr-tab { padding: 8px 16px; border-radius: 999px; border: 1px solid var(--jcr-line); color: var(--jcr-ink); font-weight: 600; font-size: 14px; text-decoration: none; background: #fff; }
+.jcr-tab:hover { border-color: var(--jcr-ink); }
+.jcr-tab.is-active { background: var(--jcr-ink); border-color: var(--jcr-ink); color: #fff; }
 .jcr-archive .jcr-explore__search .jcr-search { margin: 0; }
 
 /* Contact form ------------------------------------------------------------------ */
