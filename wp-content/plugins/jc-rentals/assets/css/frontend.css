@@ -344,7 +344,17 @@ html.jcr-lock, html.jcr-lock body { overflow: hidden; }
 .jcr-vw__row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .jcr-vw .jcr-form-msg { margin: 0; }
 .jcr-vw .jcr-btn--whatsapp { margin-top: -2px; }
-.jcr-modal--viewing .jcr-modal__dialog { width: min(640px, 100%); }
+.jcr-modal--viewing .jcr-modal__dialog { width: min(760px, 100%); }
+.jcr-vw { max-width: none; }
+.jcr-vw__pick { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: start; padding: 4px 0 8px; border-bottom: 1px solid var(--jcr-line); margin-bottom: 4px; }
+.jcr-vw__label { margin: 0 0 8px; font-weight: 700; font-size: 14px; color: var(--jcr-ink); }
+.jcr-vw__day { margin: 0 0 10px; color: var(--jcr-muted); font-size: 14px; }
+.jcr-vw__slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; max-height: 300px; overflow: auto; align-content: start; }
+.jcr-vw__slots > p { grid-column: 1 / -1; margin: 0; }
+.jcr-slot { border: 1px solid var(--jcr-line); border-radius: 10px; background: #fff; padding: 9px 6px; font: inherit; font-size: 14px; font-weight: 600; color: var(--jcr-ink); cursor: pointer; transition: border-color .15s, background .15s; }
+.jcr-slot:hover { border-color: var(--jcr-ink); }
+.jcr-slot.is-selected { background: var(--jcr-ink); border-color: var(--jcr-ink); color: #fff; }
+@media (max-width: 640px) { .jcr-vw__pick { grid-template-columns: 1fr; } }
 .jcr-field select { width: 100%; box-sizing: border-box; border: 1px solid #c9c4ba; border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 15px; background: #fff; color: var(--jcr-ink); min-height: 44px; }
 .jcr-field input[type="date"] { min-height: 44px; }
 @media (max-width: 520px) { .jcr-vw__row { grid-template-columns: 1fr; } }

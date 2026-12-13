@@ -913,23 +913,18 @@
 		var p = props[id];
 		if (!p) { return; }
 		var body = openModalShell(p, 'jcr-modal--viewing');
-		var max = U.addDays(C.today, 365);
-		var slots = C.viewingSlots || {};
-		var options = Object.keys(slots).map(function (k) { return '<option value="' + esc(k) + '">' + esc(slots[k]) + '</option>'; }).join('');
 		var wa = waLink(p);
 		body.innerHTML = '<form class="jcr-vw" novalidate>'
 			+ '<h3 class="jcr-vw__title">' + esc(I.viewingTitle) + '</h3>'
 			+ '<p class="jcr-vw__intro">' + esc(I.viewingIntro) + '</p>'
-			+ '<div class="jcr-vw__row">'
-			+ '<label class="jcr-field"><span>' + esc(I.viewingDay) + '</span><input type="date" name="date" min="' + esc(C.today) + '" max="' + esc(max) + '" required></label>'
-			+ '<label class="jcr-field"><span>' + esc(I.viewingTime) + '</span><select name="time">' + options + '</select></label>'
-			+ '</div>'
+			+ '<div class="jcr-vw__pick"><div class="jcr-vw__cal"><div class="jcr-spinner" aria-hidden="true"></div></div>'
+			+ '<div class="jcr-vw__times"><p class="jcr-vw__label">' + esc(I.viewingTime) + '</p><div class="jcr-vw__slots"><p class="jcr-muted">' + esc(I.pickDayFirst) + '</p></div></div></div>'
 			+ '<div class="jcr-vw__row">'
 			+ '<label class="jcr-field"><span>' + esc(I.name) + '</span><input type="text" name="name" autocomplete="name" required></label>'
 			+ '<label class="jcr-field"><span>' + esc(I.phone) + '</span><input type="tel" name="phone" autocomplete="tel"></label>'
 			+ '</div>'
 			+ '<label class="jcr-field"><span>' + esc(I.email) + '</span><input type="email" name="email" autocomplete="email" required></label>'
-			+ '<label class="jcr-field"><span>' + esc(I.message) + '</span><textarea name="message" rows="3"></textarea></label>'
+			+ '<label class="jcr-field"><span>' + esc(I.message) + '</span><textarea name="message" rows="2"></textarea></label>'
 			+ '<label class="jcr-hp" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>'
 			+ '<p class="jcr-form-msg" role="status"></p>'
 			+ '<button type="submit" class="jcr-btn jcr-btn--primary jcr-btn--block">' + esc(I.sendViewing) + '</button>'
@@ -938,29 +933,67 @@
 		var form = body.querySelector('form');
 		var msg = form.querySelector('.jcr-form-msg');
 		var submit = form.querySelector('button[type="submit"]');
+		var calHost = form.querySelector('.jcr-vw__cal');
+		var slotsEl = form.querySelector('.jcr-vw__slots');
 		var t0 = Date.now();
-		var ranges = p.availability || null;
-		if (!ranges && p.purpose === 'rent') {
-			api('availability/' + p.id).then(function (r) { ranges = r.booked || []; p.availability = ranges; }).catch(function () {});
-		}
-		function occupied(day) {
-			return (ranges || []).some(function (r) { return r[0] <= day && day < r[1]; });
-		}
+		var days = {};
+		var chosen = { date: null, time: null };
+
 		function fail(text) {
 			msg.textContent = text;
 			msg.className = 'jcr-form-msg is-error';
 		}
-		form.querySelector('[name="date"]').addEventListener('change', function (e) {
+		function showTimes(date) {
+			chosen.date = date;
+			chosen.time = null;
+			var list = days[date] || [];
+			if (!date || !list.length) {
+				slotsEl.innerHTML = '<p class="jcr-muted">' + esc(I.pickDayFirst) + '</p>';
+				return;
+			}
+			slotsEl.innerHTML = '<p class="jcr-vw__day">' + esc(U.fmtLong.format(U.parse(date))) + '</p>'
+				+ list.map(function (s) { return '<button type="button" class="jcr-slot" data-t="' + esc(s.t) + '">' + esc(s.label) + '</button>'; }).join('');
+		}
+		slotsEl.addEventListener('click', function (e) {
+			var b = e.target.closest('.jcr-slot');
+			if (!b) { return; }
+			slotsEl.querySelectorAll('.jcr-slot').forEach(function (x) { x.classList.toggle('is-selected', x === b); });
+			chosen.time = b.getAttribute('data-t');
 			msg.textContent = '';
 			msg.className = 'jcr-form-msg';
-			if (e.target.value && p.purpose === 'rent' && occupied(e.target.value)) { fail(I.occupiedDay); }
 		});
+
+		function load() {
+			return api('viewing-slots/' + p.id).then(function (r) {
+				days = r.days || {};
+				var dates = Object.keys(days).sort();
+				if (!dates.length) {
+					calHost.innerHTML = '<p class="jcr-bw__notice">' + ic('info') + '<span>' + esc(I.noViewingTimes) + '</span></p>';
+					form.querySelector('.jcr-vw__times').hidden = true;
+					submit.hidden = true;
+					return;
+				}
+				calHost.innerHTML = '';
+				var cal = new window.JCRCal(calHost, {
+					months: 1,
+					single: true,
+					horizon: (r.horizon || 60) + 1,
+					start: chosen.date && days[chosen.date] ? chosen.date : null,
+					isDisabled: function (d) { return !days[d]; },
+					onChange: function (s) { showTimes(s); }
+				});
+				if (!cal.start) { cal.set(dates[0], null, true); }
+				showTimes(cal.start || dates[0]);
+			});
+		}
+		load().catch(function () { calHost.innerHTML = '<p class="jcr-form-msg is-error">' + esc(I.error) + '</p>'; });
+
 		form.addEventListener('submit', function (e) {
 			e.preventDefault();
 			var payload = {
 				property_id: p.id,
-				date: field(form, 'date'),
-				time: field(form, 'time'),
+				date: chosen.date,
+				time: chosen.time,
 				name: field(form, 'name'),
 				email: field(form, 'email'),
 				phone: field(form, 'phone'),
@@ -968,23 +1001,24 @@
 				website: field(form, 'website'),
 				elapsed: Math.round((Date.now() - t0) / 1000)
 			};
-			if (!payload.date || payload.date < C.today || payload.date > max) { fail(I.needDay); return; }
-			if (p.purpose === 'rent' && occupied(payload.date)) { fail(I.occupiedDay); return; }
+			if (!payload.date || !payload.time) { fail(I.needTime); return; }
 			if (!payload.name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) { fail(I.needFields); return; }
 			submit.disabled = true;
 			submit.textContent = I.sending;
 			post('viewing', payload).then(function (r) {
-				body.innerHTML = '<div class="jcr-bw__done">' + ic('check') + '<h3>' + esc(I.viewingSent) + '</h3><p>' + esc(r.message || '') + '</p>'
+				body.innerHTML = '<div class="jcr-bw__done">' + ic('check') + '<h3>' + esc(I.viewingSent) + '</h3>'
+					+ '<p><strong>' + esc(U.fmtLong.format(U.parse(payload.date))) + ' · ' + esc((days[payload.date] || []).filter(function (s) { return s.t === payload.time; }).map(function (s) { return s.label; })[0] || payload.time) + '</strong></p>'
+					+ '<p>' + esc(r.message || '') + '</p>'
 					+ (wa ? '<a class="jcr-btn jcr-btn--whatsapp jcr-btn--block" href="' + esc(wa) + '" target="_blank" rel="noopener">' + ic('whatsapp') + esc(I.whatsapp) + '</a>' : '')
 					+ '</div>';
 			}).catch(function (err) {
 				fail((err && err.message) || I.error);
 				submit.disabled = false;
 				submit.textContent = I.sendViewing;
+				// Someone else may have just taken the time: refresh what's open.
+				if (err && (err.code === 'jcr_slot' || err.code === 'jcr_conflict')) { load(); }
 			});
 		});
-		var first = form.querySelector('[name="date"]');
-		if (first) { first.focus(); }
 	}
 
 	/* Gallery lightbox ------------------------------------------------------ */

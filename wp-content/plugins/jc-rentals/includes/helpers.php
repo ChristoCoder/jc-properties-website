@@ -81,6 +81,19 @@ function jcr_format_date( $date, $format = 'M j, Y' ) {
 	return wp_date( $format, $ts, $utc );
 }
 
+/**
+ * "14:30" → "2:30 pm" in the site's time format. Older free-text values are returned as they are.
+ */
+function jcr_format_time( $slot ) {
+	$slot = (string) $slot;
+	if ( ! preg_match( '/^([01]\d|2[0-3]):([0-5]\d)$/', $slot ) ) {
+		return $slot;
+	}
+	$utc = new DateTimeZone( 'UTC' );
+	$ts  = ( new DateTimeImmutable( '2000-01-01 ' . $slot, $utc ) )->getTimestamp();
+	return wp_date( get_option( 'time_format', 'g:i a' ), $ts, $utc );
+}
+
 /* -------------------------------------------------------------------------
  * Property data
  * ---------------------------------------------------------------------- */
@@ -446,16 +459,6 @@ function jcr_get_properties( $args = array() ) {
 function jcr_viewing_allowed( $status ) {
 	$code = is_array( $status ) ? $status['code'] : (string) $status;
 	return in_array( $code, array( 'available', 'sale' ), true );
-}
-
-/** Time slots offered for viewings. */
-function jcr_viewing_slots() {
-	return array(
-		'morning'   => __( 'Morning (9am – 12pm)', 'jc-rentals' ),
-		'afternoon' => __( 'Afternoon (12pm – 4pm)', 'jc-rentals' ),
-		'evening'   => __( 'Late afternoon (4pm – 6pm)', 'jc-rentals' ),
-		'flexible'  => __( "I'm flexible", 'jc-rentals' ),
-	);
 }
 
 /** Public, JSON-safe subset used by maps, cards and the booking modal. */

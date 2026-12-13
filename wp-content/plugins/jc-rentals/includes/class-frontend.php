@@ -169,7 +169,10 @@ class JCR_Frontend {
 				'unavailable'    => __( 'Unavailable', 'jc-rentals' ),
 				'requestViewing' => __( 'Request viewing', 'jc-rentals' ),
 				'viewingTitle'   => __( 'Request a viewing', 'jc-rentals' ),
-				'viewingIntro'   => __( "Pick a day that suits you. We'll call or WhatsApp you to confirm the exact time.", 'jc-rentals' ),
+				'viewingIntro'   => __( "Choose a day and one of the open times. We'll confirm by phone, WhatsApp or email.", 'jc-rentals' ),
+				'pickDayFirst'   => __( 'Pick a day to see the open times.', 'jc-rentals' ),
+				'noViewingTimes' => __( "There are no open viewing times right now. Message us on WhatsApp and we'll find a time that works.", 'jc-rentals' ),
+				'needTime'       => __( 'Please choose a day and a time.', 'jc-rentals' ),
 				'viewingDay'     => __( 'Preferred day', 'jc-rentals' ),
 				'viewingTime'    => __( 'Preferred time', 'jc-rentals' ),
 				'sendViewing'    => __( 'Send viewing request', 'jc-rentals' ),
@@ -189,7 +192,6 @@ class JCR_Frontend {
 				'year'           => __( 'year', 'jc-rentals' ),
 				'years'          => __( 'years', 'jc-rentals' ),
 			),
-			'viewingSlots' => jcr_viewing_slots(),
 		);
 	}
 

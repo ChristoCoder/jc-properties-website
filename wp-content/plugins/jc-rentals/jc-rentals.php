@@ -12,7 +12,7 @@
 defined( 'ABSPATH' ) || exit;
 
 define( 'JCR_VERSION', '1.0.0' );
-define( 'JCR_DB_VERSION', '2' );
+define( 'JCR_DB_VERSION', '3' );
 define( 'JCR_FILE', __FILE__ );
 define( 'JCR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'JCR_URL', plugin_dir_url( __FILE__ ) );
@@ -21,6 +21,8 @@ define( 'JCR_PT', 'jc_property' );
 require_once JCR_DIR . 'includes/helpers.php';
 require_once JCR_DIR . 'includes/class-post-types.php';
 require_once JCR_DIR . 'includes/class-bookings.php';
+require_once JCR_DIR . 'includes/class-viewings.php';
+require_once JCR_DIR . 'includes/class-schedule.php';
 require_once JCR_DIR . 'includes/class-emails.php';
 require_once JCR_DIR . 'includes/class-rest.php';
 require_once JCR_DIR . 'includes/class-frontend.php';
@@ -42,6 +44,7 @@ final class JCR_Plugin {
 		JCR_Rest::init();
 		JCR_Frontend::init();
 		JCR_Ical::init();
+		JCR_Schedule::init();
 		JCR_Importer::init();
 		JCR_Elementor::init();
 		if ( is_admin() ) {
@@ -66,6 +69,7 @@ final class JCR_Plugin {
 
 	public static function deactivate() {
 		JCR_Ical::unschedule();
+		JCR_Schedule::unschedule();
 		flush_rewrite_rules();
 	}
 }
