@@ -177,6 +177,23 @@
 		});
 	});
 
+	/* Schedule → Viewing hours ---------------------------------------------------- */
+	$('[data-jcr-day-open]').on('change', function () {
+		$(this).closest('tr').toggleClass('is-closed', !this.checked);
+	});
+	var blockedIndex = 1000;
+	$(document).on('click', '[data-jcr-blocked-add]', function (e) {
+		e.preventDefault();
+		var tpl = document.querySelector('[data-jcr-blocked-tpl]');
+		var html = tpl.innerHTML.replace(/__i__/g, String(blockedIndex++));
+		$('[data-jcr-blocked] tbody').append(html);
+		$('[data-jcr-blocked] tbody tr').last().find('input[type="date"]').trigger('focus');
+	});
+	$(document).on('click', '[data-jcr-blocked-remove]', function (e) {
+		e.preventDefault();
+		$(this).closest('tr').remove();
+	});
+
 	/* iCal sync now -------------------------------------------------------------- */
 	$(document).on('click', '[data-jcr-ical-sync]', function () {
 		var $b = $(this);

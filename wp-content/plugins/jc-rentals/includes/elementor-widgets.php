@@ -83,12 +83,13 @@ class JCR_EW_Explore extends JCR_EW_Base {
 		$this->add_control( 'title', array( 'label' => __( 'Heading', 'jc-rentals' ), 'type' => Controls_Manager::TEXT, 'default' => '' ) );
 		$this->add_control( 'search', array( 'label' => __( 'Show search bar', 'jc-rentals' ), 'type' => Controls_Manager::SWITCHER, 'default' => 'yes' ) );
 		$this->add_control( 'map', array( 'label' => __( 'Show map', 'jc-rentals' ), 'type' => Controls_Manager::SWITCHER, 'default' => 'yes' ) );
+		$this->add_control( 'purpose', array( 'label' => __( 'Show', 'jc-rentals' ), 'type' => Controls_Manager::SELECT, 'options' => array( '' => __( 'Rentals and sales', 'jc-rentals' ), 'rent' => __( 'Rentals only', 'jc-rentals' ), 'sale' => __( 'For sale only', 'jc-rentals' ) ), 'default' => '' ) );
 		$this->add_control( 'area', array( 'label' => __( 'Only this area', 'jc-rentals' ), 'type' => Controls_Manager::SELECT, 'options' => $this->term_options( 'jc_area', __( 'All areas', 'jc-rentals' ) ), 'default' => '' ) );
 		$this->end_controls_section();
 	}
 	protected function render() {
 		$s = $this->get_settings_for_display();
-		echo JCR_Frontend::sc_explore( array( 'title' => $s['title'], 'search' => 'yes' === $s['search'] ? 'yes' : 'no', 'map' => 'yes' === $s['map'] ? 'yes' : 'no', 'area' => $s['area'] ) ); // phpcs:ignore
+		echo JCR_Frontend::sc_explore( array( 'title' => $s['title'], 'search' => 'yes' === $s['search'] ? 'yes' : 'no', 'map' => 'yes' === $s['map'] ? 'yes' : 'no', 'area' => $s['area'], 'purpose' => isset( $s['purpose'] ) ? $s['purpose'] : '' ) ); // phpcs:ignore
 	}
 }
 

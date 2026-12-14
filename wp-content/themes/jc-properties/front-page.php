@@ -51,11 +51,25 @@ $wa         = jct_whatsapp_url( __( 'Hi JC Properties! I would like to know more
 			<div class="jct-wrap jct-wrap--wide">
 				<div class="jct-section-head">
 					<h2><?php echo esc_html( jct_mod( 'explore_title' ) ); ?></h2>
-					<a class="jcr-link" href="<?php echo esc_url( get_post_type_archive_link( 'jc_property' ) ); ?>"><?php esc_html_e( 'Open full map view', 'jc-properties' ); ?> &rarr;</a>
+					<a class="jcr-link" href="<?php echo esc_url( jct_listing_url( 'rent' ) ); ?>"><?php esc_html_e( 'Open full map view', 'jc-properties' ); ?> &rarr;</a>
 				</div>
-				<?php echo do_shortcode( '[jcr_explore search="no"]' ); ?>
+				<?php echo do_shortcode( '[jcr_explore search="no" purpose="rent"]' ); ?>
 			</div>
 		</section>
+		<?php
+		$for_sale = function_exists( 'jcr_get_properties' ) ? jcr_get_properties( array( 'purpose' => 'sale', 'limit' => 3 ) ) : array();
+		?>
+		<?php if ( $for_sale ) : ?>
+			<section class="jct-section jct-forsale" id="for-sale">
+				<div class="jct-wrap jct-wrap--wide">
+					<div class="jct-section-head">
+						<h2><?php esc_html_e( 'For sale', 'jc-properties' ); ?></h2>
+						<a class="jcr-link" href="<?php echo esc_url( jct_listing_url( 'sale' ) ); ?>"><?php esc_html_e( 'See all for sale', 'jc-properties' ); ?> &rarr;</a>
+					</div>
+					<?php echo do_shortcode( '[jcr_properties purpose="sale" limit="3" columns="3"]' ); ?>
+				</div>
+			</section>
+		<?php endif; ?>
 	<?php endif; ?>
 
 	<?php

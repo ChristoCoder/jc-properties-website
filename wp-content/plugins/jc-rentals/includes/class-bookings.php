@@ -56,6 +56,8 @@ class JCR_Bookings {
   guest_phone varchar(60) NOT NULL DEFAULT '',
   guests smallint(5) unsigned NOT NULL DEFAULT 0,
   time_slot varchar(40) NOT NULL DEFAULT '',
+  rent_day tinyint(3) unsigned NOT NULL DEFAULT 0,
+  rent_amount varchar(40) NOT NULL DEFAULT '',
   message text,
   admin_note text,
   external_uid varchar(255) NOT NULL DEFAULT '',
@@ -75,6 +77,9 @@ class JCR_Bookings {
 		$row['id']          = (int) $row['id'];
 		$row['property_id'] = (int) $row['property_id'];
 		$row['guests']      = (int) $row['guests'];
+		$row['rent_day']    = isset( $row['rent_day'] ) ? (int) $row['rent_day'] : 0;
+		$row['rent_amount'] = isset( $row['rent_amount'] ) ? (string) $row['rent_amount'] : '';
+		$row['time_slot']   = isset( $row['time_slot'] ) ? (string) $row['time_slot'] : '';
 		$row['open_end']    = ! empty( $row['end_date'] ) && $row['end_date'] >= JCR_OPEN_END;
 		$row['nights']      = ( $row['start_date'] && $row['end_date'] && ! $row['open_end'] ) ? jcr_nights( $row['start_date'], $row['end_date'] ) : 0;
 		return $row;
@@ -144,7 +149,8 @@ class JCR_Bookings {
 	/** Booked/blocked ranges for the public calendar: [[start, end], ...] (end = check-out day). */
 	public static function public_ranges( $property_id ) {
 		$from = jcr_add_days( jcr_today(), -1 );
-		$to   = jcr_add_days( jcr_today(), 800 );
+		// Far enough ahead for the longest lease we offer (5 years, starting up to 18 months out).
+		$to   = jcr_add_days( jcr_today(), 2400 );
 		$out  = array();
 		foreach ( self::query( array( 'property' => $property_id, 'from' => $from, 'to' => $to, 'status' => self::BLOCKING ) ) as $r ) {
 			$out[] = array( $r['start_date'], $r['end_date'] );
@@ -232,6 +238,18 @@ class JCR_Bookings {
 		);
 	}
 
+	/** Viewing requests (pending and confirmed) on days from $from up to, not including, $to. */
+	public static function viewings( $from, $to, $statuses = array( 'viewing', 'viewing_ok' ) ) {
+		global $wpdb;
+		$st  = array_values( (array) $statuses );
+		$sql = $wpdb->prepare(
+			'SELECT * FROM ' . self::table() . ' WHERE status IN (' . implode( ',', array_fill( 0, count( $st ), '%s' ) ) . ') AND start_date >= %s AND start_date < %s ORDER BY start_date ASC, time_slot ASC', // phpcs:ignore WordPress.DB
+			array_merge( $st, array( $from, $to ) )
+		);
+		$rows = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB
+		return array_map( array( __CLASS__, 'normalize' ), $rows ? $rows : array() );
+	}
+
 	public static function count_open_requests() {
 		global $wpdb;
 		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . self::table() . " WHERE status IN ('pending','inquiry','viewing')" ); // phpcs:ignore WordPress.DB
@@ -286,6 +304,8 @@ class JCR_Bookings {
 			'guest_phone'  => isset( $data['guest_phone'] ) ? sanitize_text_field( $data['guest_phone'] ) : '',
 			'guests'       => isset( $data['guests'] ) ? min( 999, absint( $data['guests'] ) ) : 0,
 			'time_slot'    => isset( $data['time_slot'] ) ? substr( sanitize_text_field( $data['time_slot'] ), 0, 40 ) : '',
+			'rent_day'     => isset( $data['rent_day'] ) ? min( 31, absint( $data['rent_day'] ) ) : 0,
+			'rent_amount'  => isset( $data['rent_amount'] ) && is_numeric( str_replace( ',', '', (string) $data['rent_amount'] ) ) ? (string) ( 0 + str_replace( ',', '', (string) $data['rent_amount'] ) ) : '',
 			'message'      => isset( $data['message'] ) ? sanitize_textarea_field( $data['message'] ) : '',
 			'admin_note'   => isset( $data['admin_note'] ) ? sanitize_textarea_field( $data['admin_note'] ) : '',
 			'external_uid' => isset( $data['external_uid'] ) ? substr( sanitize_text_field( $data['external_uid'] ), 0, 255 ) : '',
@@ -329,6 +349,17 @@ class JCR_Bookings {
 		}
 		if ( in_array( $row['status'], self::BLOCKING, true ) && ! self::is_available( $row['property_id'], $row['start_date'], $row['end_date'], $id ) ) {
 			return new WP_Error( 'jcr_conflict', __( 'Those dates overlap another booking or block for this property.', 'jc-rentals' ) );
+		}
+		// Approving a monthly/yearly rental: rent falls due on the move-in day each month, at the listed price.
+		if ( 'confirmed' === $row['status'] && 'confirmed' !== $existing['status'] && ! $row['rent_day'] && $row['start_date'] ) {
+			$period = jcr_meta( $row['property_id'], 'period', 'month' );
+			if ( in_array( $period, array( 'month', 'year' ), true ) ) {
+				$row['rent_day'] = (int) substr( $row['start_date'], 8, 2 );
+				$price           = jcr_meta( $row['property_id'], 'price' );
+				if ( '' === $row['rent_amount'] && '' !== $price ) {
+					$row['rent_amount'] = (string) ( 'year' === $period ? round( (float) $price / 12, 2 ) : (float) $price );
+				}
+			}
 		}
 		$row['updated_at'] = current_time( 'mysql' );
 		$wpdb->update( self::table(), $row, array( 'id' => $id ) ); // phpcs:ignore WordPress.DB

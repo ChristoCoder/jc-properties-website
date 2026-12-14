@@ -81,6 +81,19 @@ function jcr_format_date( $date, $format = 'M j, Y' ) {
 	return wp_date( $format, $ts, $utc );
 }
 
+/**
+ * "14:30" → "2:30 pm" in the site's time format. Older free-text values are returned as they are.
+ */
+function jcr_format_time( $slot ) {
+	$slot = (string) $slot;
+	if ( ! preg_match( '/^([01]\d|2[0-3]):([0-5]\d)$/', $slot ) ) {
+		return $slot;
+	}
+	$utc = new DateTimeZone( 'UTC' );
+	$ts  = ( new DateTimeImmutable( '2000-01-01 ' . $slot, $utc ) )->getTimestamp();
+	return wp_date( get_option( 'time_format', 'g:i a' ), $ts, $utc );
+}
+
 /* -------------------------------------------------------------------------
  * Property data
  * ---------------------------------------------------------------------- */
@@ -94,7 +107,8 @@ function jcr_periods() {
 	return array(
 		'night' => __( 'per night', 'jc-rentals' ),
 		'week'  => __( 'per week', 'jc-rentals' ),
-		'month' => __( 'per month', 'jc-rentals' ),
+		'month' => __( 'per month (long-term)', 'jc-rentals' ),
+		'year'  => __( 'per year (long-term lease)', 'jc-rentals' ),
 		'sale'  => __( 'sale price (one-time)', 'jc-rentals' ),
 	);
 }
@@ -104,6 +118,7 @@ function jcr_period_suffix( $period ) {
 		'night' => __( 'night', 'jc-rentals' ),
 		'week'  => __( 'week', 'jc-rentals' ),
 		'month' => __( 'month', 'jc-rentals' ),
+		'year'  => __( 'year', 'jc-rentals' ),
 	);
 	return isset( $map[ $period ] ) ? $map[ $period ] : '';
 }
@@ -163,7 +178,19 @@ function jcr_property( $post ) {
 
 	$terms = function ( $tax ) use ( $id ) {
 		$t = get_the_terms( $id, $tax );
-		return ( $t && ! is_wp_error( $t ) ) ? $t : array();
+		if ( ! $t || is_wp_error( $t ) ) {
+			return array();
+		}
+		// WordPress stores term names HTML-encoded ("J&amp;W Area"); keep plain text here and escape on output,
+		// otherwise the name gets encoded twice in the browser.
+		return array_map(
+			function ( $term ) {
+				$term       = clone $term;
+				$term->name = html_entity_decode( $term->name, ENT_QUOTES, 'UTF-8' );
+				return $term;
+			},
+			$t
+		);
 	};
 	$types = $terms( 'jc_type' );
 	$areas = $terms( 'jc_area' );
@@ -400,7 +427,7 @@ function jcr_get_properties( $args = array() ) {
 			continue;
 		}
 		// A date search only matches homes that can actually be booked for that long (and are for rent).
-		if ( $nights && ( 'sale' === $p['purpose'] || $p['min_stay'] > $nights ) ) {
+		if ( $nights && ( 'sale' === $p['purpose'] || jcr_min_nights( $p ) > $nights ) ) {
 			continue;
 		}
 		$p['_order']       = $order++;
@@ -446,14 +473,53 @@ function jcr_viewing_allowed( $status ) {
 	return in_array( $code, array( 'available', 'sale' ), true );
 }
 
-/** Time slots offered for viewings. */
-function jcr_viewing_slots() {
-	return array(
-		'morning'   => __( 'Morning (9am – 12pm)', 'jc-rentals' ),
-		'afternoon' => __( 'Afternoon (12pm – 4pm)', 'jc-rentals' ),
-		'evening'   => __( 'Late afternoon (4pm – 6pm)', 'jc-rentals' ),
-		'flexible'  => __( "I'm flexible", 'jc-rentals' ),
+/** URL path of the Rentals and For Sale listing pages. */
+function jcr_purpose_slugs() {
+	return apply_filters(
+		'jcr_purpose_slugs',
+		array(
+			'rent' => 'rentals',
+			'sale' => 'for-sale',
+		)
 	);
+}
+
+/**
+ * Listing page for rentals ('rent'), sales ('sale') or everything ('': the /properties/ page).
+ */
+function jcr_listing_url( $purpose = '' ) {
+	global $wp_rewrite;
+	$slugs = jcr_purpose_slugs();
+	if ( ! isset( $slugs[ $purpose ] ) ) {
+		return get_post_type_archive_link( JCR_PT );
+	}
+	if ( $wp_rewrite && $wp_rewrite->using_permalinks() ) {
+		return home_url( user_trailingslashit( $slugs[ $purpose ] ) );
+	}
+	return add_query_arg(
+		array(
+			'post_type'   => JCR_PT,
+			'jcr_purpose' => $purpose,
+		),
+		home_url( '/' )
+	);
+}
+
+/** 'rent' or 'sale' on the Rentals / For Sale pages, '' elsewhere. */
+function jcr_current_purpose() {
+	$p = get_query_var( 'jcr_purpose' );
+	return in_array( $p, array( 'rent', 'sale' ), true ) ? $p : '';
+}
+
+/** Heading for a listing page. */
+function jcr_purpose_title( $purpose ) {
+	if ( 'rent' === $purpose ) {
+		return __( 'Homes for rent in Belmopan', 'jc-rentals' );
+	}
+	if ( 'sale' === $purpose ) {
+		return __( 'Properties for sale', 'jc-rentals' );
+	}
+	return __( 'All properties', 'jc-rentals' );
 }
 
 /** Public, JSON-safe subset used by maps, cards and the booking modal. */
@@ -604,4 +670,25 @@ function jcr_whatsapp_url( $text = '' ) {
 		return '';
 	}
 	return 'https://wa.me/' . $num . ( $text ? '?text=' . rawurlencode( $text ) : '' );
+}
+
+/** "30 nights", "6 months" or "1 year": the minimum stay in the unit the property is rented by. */
+function jcr_min_stay_label( $p ) {
+	if ( 'year' === $p['period'] ) {
+		$n = max( 1, (int) round( $p['min_stay'] / 365 ) );
+		/* translators: %d: years */
+		return sprintf( _n( '%d year', '%d years', $n, 'jc-rentals' ), $n );
+	}
+	if ( 'month' === $p['period'] ) {
+		$n = max( 1, (int) round( $p['min_stay'] / 30 ) );
+		/* translators: %d: months */
+		return sprintf( _n( '%d month', '%d months', $n, 'jc-rentals' ), $n );
+	}
+	/* translators: %d: nights */
+	return sprintf( _n( '%d night', '%d nights', $p['min_stay'], 'jc-rentals' ), $p['min_stay'] );
+}
+
+/** Fewest nights a request may cover. Month/year stays run in calendar months, so a "1 month" stay can be 28–31 nights. */
+function jcr_min_nights( $p ) {
+	return in_array( $p['period'], array( 'month', 'year' ), true ) ? max( 1, $p['min_stay'] - 3 ) : max( 1, (int) $p['min_stay'] );
 }

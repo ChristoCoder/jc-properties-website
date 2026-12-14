@@ -302,7 +302,8 @@ class JCR_Importer {
 		if ( ! $menu ) {
 			$menu_id = wp_create_nav_menu( $menu_name );
 			if ( ! is_wp_error( $menu_id ) ) {
-				wp_update_nav_menu_item( $menu_id, 0, array( 'menu-item-title' => __( 'Properties', 'jc-rentals' ), 'menu-item-url' => get_post_type_archive_link( JCR_PT ), 'menu-item-type' => 'custom', 'menu-item-status' => 'publish' ) );
+				wp_update_nav_menu_item( $menu_id, 0, array( 'menu-item-title' => __( 'Rentals', 'jc-rentals' ), 'menu-item-url' => jcr_listing_url( 'rent' ), 'menu-item-type' => 'custom', 'menu-item-status' => 'publish' ) );
+				wp_update_nav_menu_item( $menu_id, 0, array( 'menu-item-title' => __( 'For Sale', 'jc-rentals' ), 'menu-item-url' => jcr_listing_url( 'sale' ), 'menu-item-type' => 'custom', 'menu-item-status' => 'publish' ) );
 				foreach ( array( 'about', 'contact' ) as $slug ) {
 					if ( ! empty( $ids[ $slug ] ) ) {
 						wp_update_nav_menu_item( $menu_id, 0, array( 'menu-item-object-id' => (int) $ids[ $slug ], 'menu-item-object' => 'page', 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish' ) );

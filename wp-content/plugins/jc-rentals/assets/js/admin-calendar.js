@@ -226,6 +226,10 @@
 			+ '<label class="jcr-af"><span>' + esc(T.phone) + '</span><input type="text" name="guest_phone" value="' + esc(b.guest_phone) + '"></label></div>'
 			+ (b.message ? '<div class="jcr-af"><span>' + esc(T.message) + '</span><blockquote>' + esc(b.message) + '</blockquote></div>' : '')
 			+ '</div>'
+			+ '<div class="jcr-af-rent"><div class="jcr-af-row">'
+			+ '<label class="jcr-af jcr-af--sm"><span>' + esc(T.rentDay) + '</span><input type="number" min="0" max="31" name="rent_day" value="' + (b.rent_day ? b.rent_day : '') + '" placeholder="—"></label>'
+			+ '<label class="jcr-af"><span>' + esc(T.rentAmount) + '</span><input type="number" min="0" step="any" name="rent_amount" value="' + esc(b.rent_amount || '') + '"></label>'
+			+ '</div><p class="jcr-af-help">' + esc(T.rentHelp) + '</p></div>'
 			+ '<label class="jcr-af"><span>' + esc(T.note) + '</span><textarea name="admin_note" rows="2">' + esc(b.admin_note || '') + '</textarea></label>'
 			+ '<p class="jcr-amodal__err" role="alert"></p>'
 			+ '<div class="jcr-amodal__actions">'
@@ -244,6 +248,7 @@
 		function syncType() {
 			var v = (form.querySelector('[name="status"]:checked') || {}).value;
 			guestBox.classList.toggle('is-muted', v === 'blocked');
+			wrap.querySelector('.jcr-af-rent').hidden = v === 'pending';
 		}
 		form.addEventListener('change', function (e) {
 			if (e.target === openEnd) { endInput.disabled = openEnd.checked; }
@@ -265,7 +270,9 @@
 				guest_email: form.querySelector('[name="guest_email"]').value,
 				guest_phone: form.querySelector('[name="guest_phone"]').value,
 				guests: form.querySelector('[name="guests"]').value,
-				admin_note: form.querySelector('[name="admin_note"]').value
+				admin_note: form.querySelector('[name="admin_note"]').value,
+				rent_day: form.querySelector('[name="rent_day"]').value || 0,
+				rent_amount: form.querySelector('[name="rent_amount"]').value
 			};
 			return Object.assign(data, extra || {});
 		}

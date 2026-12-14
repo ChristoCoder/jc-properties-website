@@ -45,7 +45,7 @@ class JCR_Emails {
 			}
 			$is_viewing = in_array( $b['status'], array( 'viewing', 'viewing_ok' ), true );
 			if ( $is_viewing ) {
-				$dates = esc_html( jcr_format_date( $b['start_date'], 'l, M j, Y' ) ) . ( $b['time_slot'] ? ' &middot; ' . esc_html( $b['time_slot'] ) : '' );
+				$dates = esc_html( jcr_format_date( $b['start_date'], 'l, M j, Y' ) ) . ( $b['time_slot'] ? ' &middot; ' . esc_html( jcr_format_time( $b['time_slot'] ) ) : '' );
 			}
 			$rows[ $is_viewing ? __( 'Viewing', 'jc-rentals' ) : __( 'Dates', 'jc-rentals' ) ] = $dates;
 		}
@@ -139,8 +139,9 @@ class JCR_Emails {
 		if ( $viewing_reply ) {
 			/* translators: %s: property */
 			$subject = sprintf( __( 'Your viewing of %s is confirmed', 'jc-rentals' ), $title );
-			/* translators: 1: date, 2: phone */
-			$intro = sprintf( __( 'See you on %1$s. If anything changes, call or WhatsApp us at %2$s.', 'jc-rentals' ), jcr_format_date( $b['start_date'], 'l, M j' ), jcr_setting( 'phone' ) );
+			$when = jcr_format_date( $b['start_date'], 'l, M j' ) . ( JCR_Viewings::is_time( $b['time_slot'] ) ? ' ' . __( 'at', 'jc-rentals' ) . ' ' . jcr_format_time( $b['time_slot'] ) : '' );
+			/* translators: 1: date and time, 2: phone */
+			$intro = sprintf( __( 'See you on %1$s. If anything changes, call or WhatsApp us at %2$s.', 'jc-rentals' ), $when, jcr_setting( 'phone' ) );
 		} elseif ( 'confirmed' === $new ) {
 			/* translators: %s: property */
 			$subject = sprintf( __( 'Your stay at %s is confirmed', 'jc-rentals' ), $title );

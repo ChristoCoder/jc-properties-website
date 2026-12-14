@@ -31,6 +31,11 @@ class JCR_Rest {
 			'callback'            => array( __CLASS__, 'request' ),
 			'permission_callback' => $public,
 		) );
+		register_rest_route( self::NS, '/viewing-slots/(?P<id>\d+)', array(
+			'methods'             => 'GET',
+			'callback'            => array( __CLASS__, 'viewing_slots' ),
+			'permission_callback' => $public,
+		) );
 		register_rest_route( self::NS, '/viewing', array(
 			'methods'             => 'POST',
 			'callback'            => array( __CLASS__, 'viewing' ),
@@ -196,9 +201,9 @@ class JCR_Rest {
 			if ( $checkout <= $checkin ) {
 				return new WP_Error( 'jcr_dates', __( 'Check-out must be after check-in.', 'jc-rentals' ), array( 'status' => 400 ) );
 			}
-			if ( jcr_nights( $checkin, $checkout ) < $p['min_stay'] ) {
-				/* translators: %d: nights */
-				return new WP_Error( 'jcr_dates', sprintf( __( 'The minimum stay is %d nights.', 'jc-rentals' ), $p['min_stay'] ), array( 'status' => 400 ) );
+			if ( jcr_nights( $checkin, $checkout ) < jcr_min_nights( $p ) ) {
+				/* translators: %s: e.g. "30 nights" or "6 months" */
+				return new WP_Error( 'jcr_dates', sprintf( __( 'The minimum stay is %s.', 'jc-rentals' ), jcr_min_stay_label( $p ) ), array( 'status' => 400 ) );
 			}
 			if ( ! JCR_Bookings::is_available( $pid, $checkin, $checkout ) ) {
 				return new WP_Error( 'jcr_conflict', __( 'Sorry, some of those dates were just booked. Please choose different dates.', 'jc-rentals' ), array( 'status' => 409 ) );
@@ -232,6 +237,35 @@ class JCR_Rest {
 		);
 	}
 
+	/** Open viewing times for a property: { slot: minutes, days: { 'Y-m-d': [ { t, label } ] } }. */
+	public static function viewing_slots( WP_REST_Request $req ) {
+		$id = (int) $req['id'];
+		if ( ! self::public_property( $id ) ) {
+			return new WP_Error( 'jcr_not_found', __( 'Property not found.', 'jc-rentals' ), array( 'status' => 404 ) );
+		}
+		$p    = jcr_property( $id );
+		$days = array();
+		if ( jcr_viewing_allowed( JCR_Bookings::status( $id, $p['purpose'] ) ) ) {
+			foreach ( JCR_Viewings::slots( $id ) as $date => $times ) {
+				$days[ $date ] = array_map(
+					function ( $t ) {
+						return array(
+							't'     => $t,
+							'label' => jcr_format_time( $t ),
+						);
+					},
+					$times
+				);
+			}
+		}
+		$s = JCR_Viewings::settings();
+		return array(
+			'slot'    => (int) $s['slot'],
+			'horizon' => (int) $s['horizon'],
+			'days'    => $days,
+		);
+	}
+
 	/** A request to see the home in person (only for homes nobody is staying in right now). */
 	public static function viewing( WP_REST_Request $req ) {
 		if ( self::spam_check( $req ) ) {
@@ -256,6 +290,7 @@ class JCR_Rest {
 			return new WP_Error( 'jcr_fields', __( 'Please enter your name and a valid email address.', 'jc-rentals' ), array( 'status' => 400 ) );
 		}
 		$date  = jcr_date( (string) $req->get_param( 'date' ) );
+		$time  = sanitize_text_field( (string) $req->get_param( 'time' ) );
 		$today = jcr_today();
 		if ( ! $date || $date < $today || $date > jcr_add_days( $today, 365 ) ) {
 			return new WP_Error( 'jcr_dates', __( 'Please choose a day from today onwards.', 'jc-rentals' ), array( 'status' => 400 ) );
@@ -263,8 +298,9 @@ class JCR_Rest {
 		if ( 'rent' === $p['purpose'] && ! JCR_Bookings::is_available( $pid, $date, jcr_add_days( $date, 1 ) ) ) {
 			return new WP_Error( 'jcr_conflict', __( 'Guests are staying there that day. Please choose another day.', 'jc-rentals' ), array( 'status' => 409 ) );
 		}
-		$slots = jcr_viewing_slots();
-		$slot  = sanitize_key( (string) $req->get_param( 'time' ) );
+		if ( ! JCR_Viewings::is_time( $time ) || ! JCR_Viewings::is_open( $pid, $date, $time ) ) {
+			return new WP_Error( 'jcr_slot', __( 'Sorry, that time is no longer available. Please pick another time.', 'jc-rentals' ), array( 'status' => 409 ) );
+		}
 		$id    = JCR_Bookings::create(
 			array(
 				'property_id' => $pid,
@@ -274,7 +310,7 @@ class JCR_Rest {
 				'guest_name'  => $name,
 				'guest_email' => $email,
 				'guest_phone' => $phone,
-				'time_slot'   => isset( $slots[ $slot ] ) ? $slots[ $slot ] : $slots['flexible'],
+				'time_slot'   => $time,
 				'message'     => (string) $req->get_param( 'message' ),
 			)
 		);
@@ -376,7 +412,7 @@ class JCR_Rest {
 	}
 
 	private static function booking_payload( WP_REST_Request $req ) {
-		$fields = array( 'property_id', 'start_date', 'end_date', 'status', 'guest_name', 'guest_email', 'guest_phone', 'guests', 'message', 'admin_note', 'open_end' );
+		$fields = array( 'property_id', 'start_date', 'end_date', 'status', 'guest_name', 'guest_email', 'guest_phone', 'guests', 'message', 'admin_note', 'open_end', 'rent_day', 'rent_amount' );
 		$data   = array();
 		$json   = $req->get_json_params();
 		$params = is_array( $json ) && $json ? $json : $req->get_body_params();

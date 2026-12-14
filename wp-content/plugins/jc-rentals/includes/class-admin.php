@@ -32,7 +32,8 @@ class JCR_Admin {
 		$bubble = $count ? ' <span class="awaiting-mod count-' . $count . '"><span class="pending-count">' . number_format_i18n( $count ) . '</span></span>' : '';
 
 		add_submenu_page( $parent, __( 'Booking Calendar', 'jc-rentals' ), __( 'Booking Calendar', 'jc-rentals' ), 'edit_others_posts', 'jcr-calendar', array( __CLASS__, 'page_calendar' ), 1 );
-		add_submenu_page( $parent, __( 'Requests', 'jc-rentals' ), __( 'Requests', 'jc-rentals' ) . $bubble, 'edit_others_posts', 'jcr-requests', array( __CLASS__, 'page_requests' ), 2 );
+		add_submenu_page( $parent, __( 'Schedule', 'jc-rentals' ), __( 'Schedule', 'jc-rentals' ), 'edit_others_posts', 'jcr-schedule', array( 'JCR_Schedule', 'page' ), 2 );
+		add_submenu_page( $parent, __( 'Requests', 'jc-rentals' ), __( 'Requests', 'jc-rentals' ) . $bubble, 'edit_others_posts', 'jcr-requests', array( __CLASS__, 'page_requests' ), 3 );
 		add_submenu_page( $parent, __( 'Rental Settings', 'jc-rentals' ), __( 'Settings', 'jc-rentals' ), 'manage_options', 'jcr-settings', array( __CLASS__, 'page_settings' ) );
 
 		// Bubble on the top-level menu too.
@@ -132,6 +133,9 @@ class JCR_Admin {
 					'blockHint'   => __( 'Tip: drag across days in a row to block them.', 'jc-rentals' ),
 					'syncing'     => __( 'Syncing…', 'jc-rentals' ),
 					'importing'   => __( 'Importing…', 'jc-rentals' ),
+					'rentDay'     => __( 'Rent due on day', 'jc-rentals' ),
+					'rentAmount'  => __( 'Rent amount (each month)', 'jc-rentals' ),
+					'rentHelp'    => __( 'For tenants paying monthly: shows on the Schedule and in reminders. Leave empty for short stays.', 'jc-rentals' ),
 				),
 			)
 		);
@@ -376,7 +380,7 @@ class JCR_Admin {
 										<span class="dashicons dashicons-visibility"></span>
 										<?php
 										/* translators: 1: date 2: time of day */
-										echo esc_html( sprintf( __( 'Viewing on %1$s · %2$s', 'jc-rentals' ), jcr_format_date( $r['start_date'], 'l, M j, Y' ), $r['time_slot'] ? $r['time_slot'] : __( 'any time', 'jc-rentals' ) ) );
+										echo esc_html( sprintf( __( 'Viewing on %1$s · %2$s', 'jc-rentals' ), jcr_format_date( $r['start_date'], 'l, M j, Y' ), $r['time_slot'] ? jcr_format_time( $r['time_slot'] ) : __( 'any time', 'jc-rentals' ) ) );
 										?>
 									<?php elseif ( $r['start_date'] ) : ?>
 										<span class="dashicons dashicons-calendar-alt"></span>
@@ -486,8 +490,14 @@ class JCR_Admin {
 				'imported'  => __( 'Import finished.', 'jc-rentals' ),
 				'pages'     => __( 'Starter pages and menu created.', 'jc-rentals' ),
 				'duplicated' => __( 'Copy created as a draft. Change what is different (title, price, photos, map pin…), then click Publish. Its booking calendar starts empty.', 'jc-rentals' ),
+				'hours'        => __( 'Viewing hours saved.', 'jc-rentals' ),
+				'reminders'    => __( 'Reminder settings saved.', 'jc-rentals' ),
+				'digest_sent'  => __( 'Test summary sent. Check your inbox (and spam folder).', 'jc-rentals' ),
 			);
 			$key  = sanitize_key( $_GET['jcr_msg'] );
+			if ( 'digest_failed' === $key ) {
+				echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__( 'The test email could not be sent. Check the email address, and that this site can send email (an SMTP plugin is often needed).', 'jc-rentals' ) . '</p></div>';
+			}
 			if ( isset( $msgs[ $key ] ) ) {
 				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( $msgs[ $key ] ) . '</p></div>';
 			}
@@ -649,14 +659,7 @@ class JCR_Admin {
 	public static function render_dashboard() {
 		$open     = JCR_Bookings::count_open_requests();
 		$today    = jcr_today();
-		$upcoming = JCR_Bookings::query(
-			array(
-				'from'   => $today,
-				'to'     => jcr_add_days( $today, 30 ),
-				'status' => array( 'confirmed' ),
-				'limit'  => 6,
-			)
-		);
+		$upcoming = array_slice( JCR_Schedule::events( $today, jcr_add_days( $today, 14 ) ), 0, 8 );
 		$props    = wp_count_posts( JCR_PT );
 		?>
 		<div class="jcr-dash">
@@ -664,17 +667,17 @@ class JCR_Admin {
 				<a href="<?php echo esc_url( self::url( 'jcr-requests' ) ); ?>" class="<?php echo $open ? 'is-hot' : ''; ?>"><strong><?php echo (int) $open; ?></strong><span><?php esc_html_e( 'requests to answer', 'jc-rentals' ); ?></span></a>
 				<a href="<?php echo esc_url( admin_url( 'edit.php?post_type=' . JCR_PT ) ); ?>"><strong><?php echo (int) ( isset( $props->publish ) ? $props->publish : 0 ); ?></strong><span><?php esc_html_e( 'published properties', 'jc-rentals' ); ?></span></a>
 			</div>
-			<h4><?php esc_html_e( 'Next 30 days', 'jc-rentals' ); ?></h4>
+			<h4><?php esc_html_e( 'Next 14 days', 'jc-rentals' ); ?></h4>
 			<?php if ( $upcoming ) : ?>
-				<ul>
-					<?php foreach ( $upcoming as $b ) : ?>
-						<li><strong><?php echo esc_html( jcr_format_date( $b['start_date'], 'M j' ) ); ?></strong> &rarr; <?php echo esc_html( jcr_format_date( $b['end_date'], 'M j' ) ); ?> &middot; <?php echo esc_html( wp_strip_all_tags( get_the_title( $b['property_id'] ) ) ); ?><?php echo $b['guest_name'] ? ' &middot; ' . esc_html( $b['guest_name'] ) : ''; ?></li>
+				<ul class="jcr-dash__list">
+					<?php foreach ( $upcoming as $e ) : ?>
+						<li><span class="jcr-dot jcr-ev--<?php echo esc_attr( $e['type'] ); ?>"></span><strong><?php echo esc_html( jcr_format_date( $e['date'], 'M j' ) ); ?></strong> &middot; <a href="<?php echo esc_url( $e['url'] ); ?>"><?php echo esc_html( JCR_Schedule::event_text( $e ) ); ?></a></li>
 					<?php endforeach; ?>
 				</ul>
 			<?php else : ?>
-				<p><?php esc_html_e( 'No confirmed bookings in the next 30 days.', 'jc-rentals' ); ?></p>
+				<p><?php esc_html_e( 'Nothing scheduled in the next two weeks.', 'jc-rentals' ); ?></p>
 			<?php endif; ?>
-			<p><a class="button button-primary" href="<?php echo esc_url( self::url( 'jcr-calendar' ) ); ?>"><?php esc_html_e( 'Open booking calendar', 'jc-rentals' ); ?></a> <a class="button" href="<?php echo esc_url( admin_url( 'post-new.php?post_type=' . JCR_PT ) ); ?>"><?php esc_html_e( 'Add property', 'jc-rentals' ); ?></a></p>
+			<p><a class="button button-primary" href="<?php echo esc_url( self::url( 'jcr-schedule' ) ); ?>"><?php esc_html_e( 'Open schedule', 'jc-rentals' ); ?></a> <a class="button" href="<?php echo esc_url( self::url( 'jcr-calendar' ) ); ?>"><?php esc_html_e( 'Booking calendar', 'jc-rentals' ); ?></a> <a class="button" href="<?php echo esc_url( admin_url( 'post-new.php?post_type=' . JCR_PT ) ); ?>"><?php esc_html_e( 'Add property', 'jc-rentals' ); ?></a></p>
 		</div>
 		<?php
 	}

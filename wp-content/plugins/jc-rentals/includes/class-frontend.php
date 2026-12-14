@@ -169,7 +169,10 @@ class JCR_Frontend {
 				'unavailable'    => __( 'Unavailable', 'jc-rentals' ),
 				'requestViewing' => __( 'Request viewing', 'jc-rentals' ),
 				'viewingTitle'   => __( 'Request a viewing', 'jc-rentals' ),
-				'viewingIntro'   => __( "Pick a day that suits you. We'll call or WhatsApp you to confirm the exact time.", 'jc-rentals' ),
+				'viewingIntro'   => __( "Choose a day and one of the open times. We'll confirm by phone, WhatsApp or email.", 'jc-rentals' ),
+				'pickDayFirst'   => __( 'Pick a day to see the open times.', 'jc-rentals' ),
+				'noViewingTimes' => __( "There are no open viewing times right now. Message us on WhatsApp and we'll find a time that works.", 'jc-rentals' ),
+				'needTime'       => __( 'Please choose a day and a time.', 'jc-rentals' ),
 				'viewingDay'     => __( 'Preferred day', 'jc-rentals' ),
 				'viewingTime'    => __( 'Preferred time', 'jc-rentals' ),
 				'sendViewing'    => __( 'Send viewing request', 'jc-rentals' ),
@@ -177,8 +180,18 @@ class JCR_Frontend {
 				'needDay'        => __( 'Please choose a day from today onwards.', 'jc-rentals' ),
 				'occupiedDay'    => __( 'Guests are staying there that day. Please choose another day.', 'jc-rentals' ),
 				'wantViewing'    => __( 'Want to see it first?', 'jc-rentals' ),
+				'reduced'        => __( 'Price reduced', 'jc-rentals' ),
+				'needMoveIn'     => __( 'Choose your move-in date first.', 'jc-rentals' ),
+				'moveInMonth'    => __( 'Move-in month', 'jc-rentals' ),
+				'pickMonth'      => __( 'Choose a month', 'jc-rentals' ),
+				'stayLength'     => __( 'Length of stay', 'jc-rentals' ),
+				'leaseLength'    => __( 'Lease length', 'jc-rentals' ),
+				'selectMoveIn'   => __( 'Select your move-in date', 'jc-rentals' ),
+				'taken'          => __( 'Taken', 'jc-rentals' ),
+				'totalRent'      => __( 'Total rent', 'jc-rentals' ),
+				'year'           => __( 'year', 'jc-rentals' ),
+				'years'          => __( 'years', 'jc-rentals' ),
 			),
-			'viewingSlots' => jcr_viewing_slots(),
 		);
 	}
 
@@ -336,7 +349,7 @@ class JCR_Frontend {
 			$args,
 			array(
 				'filters' => self::request_filters(),
-				'action'  => get_post_type_archive_link( JCR_PT ),
+				'action'  => jcr_listing_url( 'rent' ),
 				'class'   => '',
 			)
 		);
@@ -442,8 +455,7 @@ class JCR_Frontend {
 			$rows[] = array( 'label' => __( 'Check-out', 'jc-rentals' ), 'value' => $p['checkout'] );
 		}
 		if ( $p['min_stay'] > 1 && 'rent' === $p['purpose'] ) {
-			/* translators: %d: nights */
-			$rows[] = array( 'label' => __( 'Minimum stay', 'jc-rentals' ), 'value' => sprintf( _n( '%d night', '%d nights', $p['min_stay'], 'jc-rentals' ), $p['min_stay'] ) );
+			$rows[] = array( 'label' => __( 'Minimum stay', 'jc-rentals' ), 'value' => jcr_min_stay_label( $p ) );
 		}
 		if ( $p['price_note'] ) {
 			$rows[] = array( 'label' => __( 'Pricing', 'jc-rentals' ), 'value' => $p['price_note'] );
@@ -530,13 +542,18 @@ class JCR_Frontend {
 				'search' => 'yes',
 				'map'    => 'yes',
 				'type'   => '',
-				'area'   => '',
-				'title'  => '',
+				'area'    => '',
+				'title'   => '',
+				'purpose' => '',
 			),
 			$atts,
 			'jcr_explore'
 		);
+		$purpose  = in_array( $a['purpose'], array( 'rent', 'sale' ), true ) ? $a['purpose'] : '';
 		$show_map = 'no' !== $a['map'];
+		if ( 'sale' === $purpose ) {
+			$a['search'] = 'no'; // Dates and guests don't apply to sales.
+		}
 		self::need( $show_map );
 
 		$f = self::request_filters();
@@ -546,7 +563,7 @@ class JCR_Frontend {
 		if ( $a['type'] && ! $f['type'] ) {
 			$f['type'] = sanitize_title( $a['type'] );
 		}
-		$all       = jcr_get_properties();
+		$all       = jcr_get_properties( array( 'purpose' => $purpose ) );
 		$available = null;
 		if ( $f['checkin'] && $f['checkout'] ) {
 			$available = wp_list_pluck(
@@ -554,6 +571,7 @@ class JCR_Frontend {
 					array(
 						'checkin'  => $f['checkin'],
 						'checkout' => $f['checkout'],
+						'purpose'  => $purpose,
 					)
 				),
 				'id'
@@ -591,7 +609,7 @@ class JCR_Frontend {
 				<h2 class="jcr-explore__title"><?php echo esc_html( $a['title'] ); ?></h2>
 			<?php endif; ?>
 			<?php if ( 'no' !== $a['search'] ) : ?>
-				<div class="jcr-explore__search"><?php echo self::search_form( array( 'filters' => $f ) ); // phpcs:ignore ?></div>
+				<div class="jcr-explore__search"><?php echo self::search_form( array( 'filters' => $f, 'action' => jcr_listing_url( $purpose ) ) ); // phpcs:ignore ?></div>
 			<?php endif; ?>
 			<div class="jcr-explore__bar">
 				<p class="jcr-explore__count" aria-live="polite"><strong data-jcr-count><?php echo (int) $visible; ?></strong> <span data-jcr-count-label><?php echo esc_html( 1 === $visible ? __( 'property', 'jc-rentals' ) : __( 'properties', 'jc-rentals' ) ); ?></span><span data-jcr-dates-label><?php echo $f['checkin'] ? esc_html( ' · ' . jcr_format_date( $f['checkin'], 'M j' ) . ' – ' . jcr_format_date( $f['checkout'], 'M j' ) ) : ''; ?></span></p>
@@ -608,10 +626,20 @@ class JCR_Frontend {
 				<div class="jcr-explore__list">
 					<div class="jcr-grid"><?php echo $cards; // phpcs:ignore ?></div>
 					<div class="jcr-empty"<?php echo $visible ? ' hidden' : ''; ?>>
-						<?php echo jcr_icon( 'calendar' ); // phpcs:ignore ?>
-						<h3><?php esc_html_e( 'No matching properties', 'jc-rentals' ); ?></h3>
-						<p><?php esc_html_e( 'Try different dates or fewer filters, or message us. New homes come up often.', 'jc-rentals' ); ?></p>
-						<button type="button" class="jcr-btn jcr-btn--ghost" data-jcr-reset><?php esc_html_e( 'Clear filters', 'jc-rentals' ); ?></button>
+						<?php if ( ! $all ) : ?>
+							<?php echo jcr_icon( 'home' ); // phpcs:ignore ?>
+							<h3><?php echo esc_html( 'sale' === $purpose ? __( 'Nothing for sale right now', 'jc-rentals' ) : __( 'No homes listed right now', 'jc-rentals' ) ); ?></h3>
+							<p><?php esc_html_e( 'New listings come up often. Tell us what you are looking for and we will let you know when something fits.', 'jc-rentals' ); ?></p>
+							<?php $contact = get_page_by_path( 'contact' ); ?>
+							<?php if ( $contact ) : ?>
+								<a class="jcr-btn jcr-btn--ghost" href="<?php echo esc_url( get_permalink( $contact ) ); ?>"><?php esc_html_e( 'Contact us', 'jc-rentals' ); ?></a>
+							<?php endif; ?>
+						<?php else : ?>
+							<?php echo jcr_icon( 'calendar' ); // phpcs:ignore ?>
+							<h3><?php esc_html_e( 'No matching properties', 'jc-rentals' ); ?></h3>
+							<p><?php esc_html_e( 'Try different dates or fewer filters, or message us. New homes come up often.', 'jc-rentals' ); ?></p>
+							<button type="button" class="jcr-btn jcr-btn--ghost" data-jcr-reset><?php esc_html_e( 'Clear filters', 'jc-rentals' ); ?></button>
+						<?php endif; ?>
 					</div>
 				</div>
 				<?php if ( $show_map ) : ?>
@@ -718,7 +746,7 @@ class JCR_Frontend {
 		?>
 		<div class="jcr-availability" data-jcr-availability="<?php echo (int) $p['id']; ?>" data-months="<?php echo (int) $a['months']; ?>">
 			<div class="jcr-availability__cal"></div>
-			<ul class="jcr-legend">
+			<ul class="jcr-legend"<?php echo 'year' === $p['period'] ? ' hidden' : ''; ?>>
 				<li><i class="is-free"></i><?php esc_html_e( 'Available', 'jc-rentals' ); ?></li>
 				<li><i class="is-booked"></i><?php esc_html_e( 'Booked', 'jc-rentals' ); ?></li>
 				<li><i class="is-selected"></i><?php esc_html_e( 'Your dates', 'jc-rentals' ); ?></li>

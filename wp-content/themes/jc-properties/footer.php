@@ -27,7 +27,12 @@ $archive = post_type_exists( 'jc_property' ) ? get_post_type_archive_link( 'jc_p
 			if ( has_nav_menu( 'footer' ) ) {
 				wp_nav_menu( array( 'theme_location' => 'footer', 'container' => false, 'menu_class' => 'jct-footer__links', 'depth' => 1 ) );
 			} else {
-				echo '<ul class="jct-footer__links"><li><a href="' . esc_url( $archive ) . '">' . esc_html__( 'All properties', 'jc-properties' ) . '</a></li>';
+				echo '<ul class="jct-footer__links">';
+				if ( function_exists( 'jcr_listing_url' ) ) {
+					echo '<li><a href="' . esc_url( jcr_listing_url( 'rent' ) ) . '">' . esc_html__( 'Homes for rent', 'jc-properties' ) . '</a></li>';
+					echo '<li><a href="' . esc_url( jcr_listing_url( 'sale' ) ) . '">' . esc_html__( 'For sale', 'jc-properties' ) . '</a></li>';
+				}
+				echo '<li><a href="' . esc_url( $archive ) . '">' . esc_html__( 'All properties', 'jc-properties' ) . '</a></li>';
 				foreach ( array( 'about' => __( 'About us', 'jc-properties' ), 'contact' => __( 'Contact', 'jc-properties' ) ) as $slug => $label ) {
 					$page = get_page_by_path( $slug );
 					if ( $page ) {
